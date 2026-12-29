@@ -1,0 +1,19 @@
+Start testing: Dec 29 11:09 +08
+----------------------------------------------------------
+1/1 Testing: bento_test
+1/1 Test: bento_test
+Command: "/Users/gohtengfong/Documents/bento/build/bento_test"
+Directory: /Users/gohtengfong/Documents/bento/build
+"bento_test" start time: Dec 29 11:09 +08
+Output:
+----------------------------------------------------------
+all tests passed
+<end of output>
+Test time =   0.12 sec
+----------------------------------------------------------
+Test Passed.
+"bento_test" end time: Dec 29 11:09 +08
+"bento_test" time elapsed: 00:00:00
+----------------------------------------------------------
+
+End testing: Dec 29 11:09 +08
