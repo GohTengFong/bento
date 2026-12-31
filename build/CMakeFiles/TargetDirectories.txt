@@ -1,4 +1,0 @@
-/Users/gohtengfong/Documents/bento/build/CMakeFiles/bento_test.dir
-/Users/gohtengfong/Documents/bento/build/CMakeFiles/test.dir
-/Users/gohtengfong/Documents/bento/build/CMakeFiles/edit_cache.dir
-/Users/gohtengfong/Documents/bento/build/CMakeFiles/rebuild_cache.dir

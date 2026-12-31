@@ -1,1 +1,0 @@
-/opt/homebrew/bin/g++-16  -arch arm64 -Wl,-search_paths_first -Wl,-headerpad_max_install_names CMakeFiles/bento_test.dir/tests/bento_test.cpp.o -o bento_test
