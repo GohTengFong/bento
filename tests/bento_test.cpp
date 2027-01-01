@@ -8,10 +8,12 @@
 #include <format>
 #include <limits>
 #include <print>
+#include <ranges>
 #include <span>
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 struct User {
@@ -107,6 +109,17 @@ enum Level {
     high = 1,
 };
 
+enum class UserId : std::uint16_t {};
+
+struct [[=bento::big_endian]] RawData {
+    std::byte flags;
+    std::array<std::byte, 3> reserved;
+    std::vector<std::byte> payload;
+    UserId user_id;
+
+    bool operator==(const RawData&) const = default;
+};
+
 struct [[=bento::big_endian]] Order {
     std::uint16_t id;
     Side side;
@@ -157,6 +170,98 @@ struct [[=bento::big_endian]] Team {
     bool operator==(const Team&) const = default;
 };
 
+struct Login {
+    [[=bento::length<std::uint8_t>]] std::string user;
+    std::string bio;
+
+    bool operator==(const Login&) const = default;
+};
+
+struct [[=bento::big_endian]] Message {
+    [[=bento::length<std::uint16_t>]] std::string title;
+    [[=bento::length<std::uint8_t>]] std::vector<std::uint16_t> scores;
+    [[=bento::length<std::uint8_t>]] std::vector<std::string> tags;
+    [[=bento::length<std::uint64_t>]] std::string body;
+    Login login;
+
+    bool operator==(const Message&) const = default;
+};
+
+class DateRange {
+public:
+    DateRange() = default;
+    DateRange(std::int32_t start, std::int32_t end) : start_(start), end_(end) {}
+
+    std::int32_t start() const { return start_; }
+    std::int32_t end() const { return end_; }
+
+    bool operator==(const DateRange&) const = default;
+
+private:
+    std::int32_t start_ = 0;
+    std::int32_t end_ = 0;
+};
+
+struct DateRangeData {
+    std::int32_t start;
+    std::int32_t end;
+};
+
+template<>
+struct bento::converter<DateRange> {
+    static DateRangeData to_data(const DateRange& range) {
+        return {range.start(), range.end()};
+    }
+
+    static std::expected<DateRange, bento::error> from_data(const DateRangeData& data) {
+        if (data.start > data.end) {
+            return std::unexpected(bento::error::invalid_value);
+        }
+
+        return DateRange(data.start, data.end);
+    }
+};
+
+class Username {
+public:
+    Username() = default;
+    explicit Username(std::string text) : text_(std::move(text)) {}
+
+    const std::string& text() const { return text_; }
+
+    bool operator==(const Username&) const = default;
+
+private:
+    std::string text_;
+};
+
+struct UsernameData {
+    [[=bento::length<std::uint8_t>]] std::string text;
+};
+
+template<>
+struct bento::converter<Username> {
+    static UsernameData to_data(const Username& username) {
+        return {username.text()};
+    }
+
+    static std::expected<Username, bento::error> from_data(const UsernameData& data) {
+        return Username(data.text);
+    }
+};
+
+struct [[=bento::big_endian]] Booking {
+    std::uint16_t id;
+    DateRange dates;
+    std::array<DateRange, 2> alternatives;
+    std::vector<Username> guests;
+
+    bool operator==(const Booking&) const = default;
+};
+
+static_assert(std::is_same_v<typename [:bento::detail::length_type_of<^^Login::user>():], std::uint8_t>);
+static_assert(std::is_same_v<typename [:bento::detail::length_type_of<^^Login::bio>():], std::uint32_t>);
+
 static_assert(sizeof(User) == 8);
 static_assert(bento::wire_size<User>() == 7);
 static_assert(bento::wire_size<Person>() == 7);
@@ -182,8 +287,16 @@ static_assert(!bento::detail::is_fixed_size<std::array<Player, 2>>());
 static_assert(!bento::detail::is_fixed_size<std::vector<std::uint16_t>>());
 static_assert(!bento::detail::is_fixed_size<Team>());
 
+static_assert(bento::detail::has_converter_v<DateRange>);
+static_assert(!bento::detail::has_converter_v<User>);
+static_assert(std::is_same_v<bento::detail::converter_data_t<DateRange>, DateRangeData>);
+static_assert(bento::detail::is_fixed_size<DateRange>());
+static_assert(!bento::detail::is_fixed_size<Username>());
+static_assert(bento::wire_size<DateRange>() == 8);
+
 static_assert(std::is_same_v<decltype(bento::encode(User{})), std::array<std::byte, 7>>);
-static_assert(std::is_same_v<decltype(bento::encode(Player{})), std::vector<std::byte>>);
+static_assert(std::is_same_v<decltype(bento::encode(Player{})),
+                             std::expected<std::vector<std::byte>, bento::error>>);
 
 int failures = 0;
 
@@ -200,22 +313,31 @@ std::array<std::byte, sizeof...(Values)> make_bytes(Values... values) {
 }
 
 template<typename T>
+std::vector<std::byte> encode_bytes(const T& value) {
+    if constexpr (bento::detail::is_fixed_size<T>()) {
+        return std::ranges::to<std::vector>(bento::encode(value));
+    } else {
+        return bento::encode(value).value_or(std::vector<std::byte>{});
+    }
+}
+
+template<typename T>
 void check_error(std::span<const std::byte> bytes, bento::error expected, std::string_view name) {
     std::expected<T, bento::error> decoded = bento::decode<T>(bytes);
     check(!decoded.has_value() && decoded.error() == expected, name);
 }
 
 template<typename T, std::size_t N>
-void check_layout(const T& obj, const std::array<std::byte, N>& bytes, std::string_view name) {
-    check(bento::wire_size(obj) == N, std::format("{}: wire size", name));
-    check(std::ranges::equal(bento::encode(obj), bytes), std::format("{}: encode", name));
+void check_layout(const T& value, const std::array<std::byte, N>& bytes, std::string_view name) {
+    check(bento::wire_size(value) == N, std::format("{}: wire size", name));
+    check(std::ranges::equal(encode_bytes(value), bytes), std::format("{}: encode", name));
 
     std::expected<T, bento::error> decoded = bento::decode<T>(bytes);
-    check(decoded.has_value() && *decoded == obj, std::format("{}: decode", name));
+    check(decoded.has_value() && *decoded == value, std::format("{}: decode", name));
 
     for (std::size_t size = 0; size < N; ++size) {
-        check_error<T>(std::span(bytes).first(size), bento::error::input_too_short,
-                       std::format("{}: {} bytes is too short", name, size));
+        check_error<T>(std::span(bytes).first(size), bento::error::input_too_small,
+                       std::format("{}: {} bytes is too small", name, size));
     }
 }
 
@@ -276,17 +398,30 @@ void test_enums() {
 
     for (int value = 0; value < 256; ++value) {
         if (value != 1 && value != 2) {
-            check_error<Side>(make_bytes(value), bento::error::invalid_input,
+            check_error<Side>(make_bytes(value), bento::error::invalid_value,
                               std::format("Side: {} is unknown", value));
         }
     }
 
-    check_error<Status>(make_bytes(3, 0, 0, 0), bento::error::invalid_input,
+    check_error<Status>(make_bytes(3, 0, 0, 0), bento::error::invalid_value,
                         "Status: unknown value");
-    check_error<Level>(make_bytes(0, 0, 0, 0), bento::error::invalid_input,
+    check_error<Level>(make_bytes(0, 0, 0, 0), bento::error::invalid_value,
                        "Level: unknown value");
-    check_error<Status>(make_bytes(1, 0, 0), bento::error::input_too_short,
+    check_error<Status>(make_bytes(1, 0, 0), bento::error::input_too_small,
                         "Status: too short");
+}
+
+void test_enums_without_names() {
+    check_layout(std::byte{200}, make_bytes(200), "std::byte");
+    check_layout(UserId{1000}, make_bytes(0xE8, 0x03), "UserId");
+    check_layout(RawData{std::byte{1}, {std::byte{2}, std::byte{3}, std::byte{4}},
+                         {std::byte{0xFF}, std::byte{0}}, UserId{1000}},
+                 make_bytes(1, 2, 3, 4, 0, 0, 0, 2, 0xFF, 0, 0x03, 0xE8), "RawData");
+
+    for (int number = 0; number < 256; ++number) {
+        check(bento::decode<std::byte>(make_bytes(number)) == static_cast<std::byte>(number),
+              std::format("std::byte: {}", number));
+    }
 }
 
 void test_arrays() {
@@ -307,13 +442,13 @@ void test_arrays() {
     check_layout(grid, bytes, "Grid");
 
     for (std::size_t size = 0; size < bytes.size(); ++size) {
-        check_error<Grid>(std::span(bytes).first(size), bento::error::input_too_short,
-                          std::format("Grid: {} bytes is too short", size));
+        check_error<Grid>(std::span(bytes).first(size), bento::error::input_too_small,
+                          std::format("Grid: {} bytes is too small", size));
     }
 
-    check_error<std::array<bool, 3>>(make_bytes(1, 0, 7), bento::error::invalid_input,
+    check_error<std::array<bool, 3>>(make_bytes(1, 0, 7), bento::error::invalid_value,
                                      "array: invalid bool");
-    check_error<std::array<Side, 2>>(make_bytes(1, 9), bento::error::invalid_input,
+    check_error<std::array<Side, 2>>(make_bytes(1, 9), bento::error::invalid_value,
                                      "array: unknown enum value");
 }
 
@@ -329,7 +464,7 @@ void test_strings() {
                  "BigMessage");
 
     check_error<std::string>(make_bytes(0xFF, 0xFF, 0xFF, 0xFF, 'A', 'n', 'a'),
-                             bento::error::input_too_short, "string: huge length");
+                             bento::error::input_too_small, "string: huge length");
 }
 
 void test_vectors() {
@@ -364,21 +499,196 @@ void test_vectors() {
                             0, 6), "Team");
 
     check_error<std::vector<std::uint16_t>>(make_bytes(0xFF, 0xFF, 0xFF, 0xFF, 1, 0),
-                                            bento::error::input_too_short,
+                                            bento::error::input_too_small,
                                             "vector: huge count");
     check_error<std::vector<std::uint16_t>>(make_bytes(2, 0, 0, 0, 1, 0),
-                                            bento::error::input_too_short,
+                                            bento::error::input_too_small,
                                             "vector: missing element");
-    check_error<std::vector<Side>>(make_bytes(2, 0, 0, 0, 1, 9), bento::error::invalid_input,
+    check_error<std::vector<Side>>(make_bytes(2, 0, 0, 0, 1, 9), bento::error::invalid_value,
                                    "vector: unknown enum value");
+}
+
+void test_lengths() {
+    check_layout(Login{"Ana", "hi"}, make_bytes(3, 'A', 'n', 'a', 2, 0, 0, 0, 'h', 'i'), "Login");
+    check_layout(Login{}, make_bytes(0, 0, 0, 0, 0), "empty Login");
+
+    check_layout(Message{"ok", {1, 2}, {"x"}, "!", {"Bo", ""}},
+                 make_bytes(0, 2, 'o', 'k',
+                            2, 0, 1, 0, 2,
+                            1, 0, 0, 0, 1, 'x',
+                            0, 0, 0, 0, 0, 0, 0, 1, '!',
+                            2, 'B', 'o', 0, 0, 0, 0), "Message");
+
+    Login longest{std::string(255, 'a'), ""};
+    std::vector<std::byte> bytes = encode_bytes(longest);
+    check(bytes.size() == 260, "longest Login: size");
+    check(bytes[0] == std::byte{255}, "longest Login: length");
+    check(bento::decode<Login>(bytes) == longest, "longest Login: round trip");
+
+    check_error<Login>(make_bytes(4, 'A', 'n', 'a'), bento::error::input_too_small,
+                       "Login: missing characters");
+    check_error<Message>(make_bytes(0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, '!'),
+                         bento::error::input_too_small, "Message: huge length");
+}
+
+template<typename T>
+void check_length_too_large(const T& value, std::string_view name) {
+    std::expected<std::vector<std::byte>, bento::error> encoded = bento::encode(value);
+    check(!encoded.has_value() && encoded.error() == bento::error::length_too_large,
+          std::format("{}: encode", name));
+
+    std::vector<std::byte> output(bento::wire_size(value), std::byte{0xAA});
+    std::expected<std::size_t, bento::error> written = bento::encode_to(value, output);
+    check(!written.has_value() && written.error() == bento::error::length_too_large,
+          std::format("{}: encode_to", name));
+    check(std::ranges::count(output, std::byte{0xAA}) == std::ssize(output),
+          std::format("{}: output is unchanged", name));
+}
+
+void test_length_too_large() {
+    Login valid{std::string(255, 'a'), std::string(1000, 'b')};
+    Login invalid{std::string(256, 'a'), ""};
+
+    check(bento::decode<Login>(encode_bytes(valid)) == valid, "255 characters fit");
+    check_length_too_large(invalid, "256 characters");
+    check_length_too_large(std::vector<Login>{valid, invalid}, "inside a vector");
+    check_length_too_large(std::array<Login, 2>{valid, invalid}, "inside an array");
+
+    Message message{};
+    message.scores.resize(255);
+    check(bento::decode<Message>(encode_bytes(message)) == message, "255 elements fit");
+
+    message.scores.resize(256);
+    check_length_too_large(message, "256 elements");
+
+    message.scores.clear();
+    message.login = invalid;
+    check_length_too_large(message, "inside a nested struct");
+}
+
+void test_converter() {
+    check_layout(DateRange(3, 9), make_bytes(3, 0, 0, 0, 9, 0, 0, 0), "DateRange");
+    check_layout(Username("Ana"), make_bytes(3, 'A', 'n', 'a'), "Username");
+    check_layout(Booking{1, DateRange(3, 9), {DateRange(1, 2), DateRange(4, 5)},
+                         {Username("Ana"), Username("")}},
+                 make_bytes(0, 1,
+                            0, 0, 0, 3, 0, 0, 0, 9,
+                            0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 4, 0, 0, 0, 5,
+                            0, 0, 0, 2, 3, 'A', 'n', 'a', 0), "Booking");
+
+    check_error<DateRange>(make_bytes(9, 0, 0, 0, 3, 0, 0, 0), bento::error::invalid_value,
+                           "DateRange: start after end");
+
+    Booking unchanged{1, DateRange(3, 9), {}, {}};
+    Booking booking = unchanged;
+    std::array<std::byte, 30> invalid{};
+    invalid[5] = std::byte{9};
+    check(bento::decode_to(invalid, booking) == std::unexpected(bento::error::invalid_value),
+          "Booking: start after end");
+    check(booking == unchanged, "Booking: unchanged after an error");
+
+    check(bento::encode(Username(std::string(255, 'a'))).has_value(), "Username: 255 characters fit");
+    check_length_too_large(Username(std::string(256, 'a')), "Username: 256 characters");
+    check_length_too_large(Booking{1, {}, {}, {Username(std::string(256, 'a'))}},
+                           "Booking: 256 characters");
+}
+
+void test_encode_to() {
+    Player player{"Ana", 10, {"x", ""}};
+    std::vector<std::byte> bytes = encode_bytes(player);
+
+    std::vector<std::byte> exact(bytes.size());
+    check(bento::encode_to(player, exact) == bytes.size(), "encode_to: exact size");
+    check(exact == bytes, "encode_to: exact bytes");
+
+    std::vector<std::byte> larger(bytes.size() + 2, std::byte{0xAA});
+    check(bento::encode_to(player, larger) == bytes.size(), "encode_to: larger buffer size");
+    check(std::ranges::equal(std::span(larger).first(bytes.size()), bytes),
+          "encode_to: larger buffer bytes");
+    check(larger[bytes.size()] == std::byte{0xAA} && larger.back() == std::byte{0xAA},
+          "encode_to: leaves the rest unchanged");
+
+    for (std::size_t size = 0; size < bytes.size(); ++size) {
+        std::vector<std::byte> small(size, std::byte{0xAA});
+        std::expected<std::size_t, bento::error> written = bento::encode_to(player, small);
+        check(!written.has_value() && written.error() == bento::error::output_too_small,
+              std::format("encode_to: {} bytes is too small", size));
+        check(std::ranges::count(small, std::byte{0xAA}) == std::ssize(small),
+              std::format("encode_to: {} bytes is left unchanged", size));
+    }
+}
+
+void test_decode_to() {
+    Player player{"Ana", 10, {"x", ""}};
+    std::vector<std::byte> bytes = encode_bytes(player);
+
+    Player decoded{"old name", 99, {"old", "tags"}};
+    check(bento::decode_to(bytes, decoded) == bytes.size(), "decode_to: size");
+    check(decoded == player, "decode_to: value");
+
+    Player original{"old name", 99, {"old", "tags"}};
+    for (std::size_t size = 0; size < bytes.size(); ++size) {
+        Player unchanged = original;
+        std::expected<std::size_t, bento::error> read =
+            bento::decode_to(std::span(bytes).first(size), unchanged);
+        check(!read.has_value() && read.error() == bento::error::input_too_small,
+              std::format("decode_to: {} bytes is too small", size));
+        check(unchanged == original,
+              std::format("decode_to: unchanged after {} bytes", size));
+    }
+
+    Order order{7, Side::buy, Status::active, low};
+    check(bento::decode_to(make_bytes(0, 1, 9, 0, 0, 0, 1, 0, 0, 0, 1), order) ==
+              std::unexpected(bento::error::invalid_value),
+          "decode_to: unknown enum value");
+    check(order == Order{7, Side::buy, Status::active, low}, "decode_to: unchanged enum");
+}
+
+void test_sequence() {
+    Player player{"Ana", 10, {"x", ""}};
+    BigUser user{1000, true, 30};
+    std::vector<std::uint16_t> scores{1, 2, 3};
+
+    std::array<std::byte, 64> buffer{};
+    std::span<std::byte> out = buffer;
+    std::size_t total = 0;
+
+    auto append = [&](const auto& value) {
+        std::expected<std::size_t, bento::error> written = bento::encode_to(value, out);
+        check(written.has_value(), "sequence: encode_to");
+        out = out.subspan(written.value_or(0));
+        total += written.value_or(0);
+    };
+    append(player);
+    append(user);
+    append(scores);
+
+    std::span<const std::byte> in = std::span(buffer).first(total);
+
+    auto next = [&](auto& value) {
+        std::expected<std::size_t, bento::error> read = bento::decode_to(in, value);
+        check(read.has_value(), "sequence: decode_to");
+        in = in.subspan(read.value_or(0));
+    };
+    Player decoded_player{};
+    BigUser decoded_user{};
+    std::vector<std::uint16_t> decoded_scores;
+    next(decoded_player);
+    next(decoded_user);
+    next(decoded_scores);
+
+    check(decoded_player == player, "sequence: first");
+    check(decoded_user == user, "sequence: second");
+    check(decoded_scores == scores, "sequence: third");
+    check(in.empty(), "sequence: nothing left over");
 }
 
 void test_input_size() {
     std::array<std::byte, 8> bytes = bento::encode(Packet{1, {2, 3}, {4}});
 
     for (std::size_t size = 0; size < bytes.size(); ++size) {
-        check_error<Packet>(std::span(bytes).first(size), bento::error::input_too_short,
-                            std::format("Packet: {} bytes is too short", size));
+        check_error<Packet>(std::span(bytes).first(size), bento::error::input_too_small,
+                            std::format("Packet: {} bytes is too small", size));
     }
 
     std::array<std::byte, 3> longer = make_bytes(4, 0, 0xFF);
@@ -387,13 +697,13 @@ void test_input_size() {
 
 void test_invalid_bool() {
     for (int value = 2; value < 256; ++value) {
-        check_error<bool>(make_bytes(value), bento::error::invalid_input,
+        check_error<bool>(make_bytes(value), bento::error::invalid_value,
                           std::format("bool: {} is invalid", value));
     }
 
-    check_error<User>(make_bytes(0, 0, 0, 0, 7, 0, 0), bento::error::invalid_input,
+    check_error<User>(make_bytes(0, 0, 0, 0, 7, 0, 0), bento::error::invalid_value,
                       "User: invalid bool");
-    check_error<Person>(make_bytes(0, 0, 0, 0, 7, 0, 0), bento::error::invalid_input,
+    check_error<Person>(make_bytes(0, 0, 0, 0, 7, 0, 0), bento::error::invalid_value,
                         "Person: invalid nested bool");
 }
 
@@ -403,9 +713,16 @@ int main() {
     test_byte_order();
     test_floating_point();
     test_enums();
+    test_enums_without_names();
     test_arrays();
     test_strings();
     test_vectors();
+    test_lengths();
+    test_length_too_large();
+    test_converter();
+    test_encode_to();
+    test_decode_to();
+    test_sequence();
     test_input_size();
     test_invalid_bool();
 

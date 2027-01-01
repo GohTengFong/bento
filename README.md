@@ -1,13 +1,72 @@
-# bento
+<p align="center">
+  <img src="assets/bento-mascot.svg" alt="The bento mascot, a smiling lunch box" width="300">
+</p>
 
-A C++ serialization library that converts between declared structs and their binary representation.
+<p align="center">
+  <b>Declare a struct. Get its bytes.</b><br>
+  A header-only C++26 library that converts between structs and binary data.
+</p>
 
-## Functional Requirements
-1. Decode bytes into a declared struct, supporting nested structs
-2. Encode a struct into bytes
-4. Support big-endian and little-endian, chosen per struct (default: little-endian)
-5. Support fixed-width integers (8 to 64 bits, signed and unsigned), `bool`, `float` and `double`
+```cpp
+#include <bento/bento.hpp>
 
----
+struct [[=bento::big_endian]] DnsHeader {
+    std::uint16_t id;
+    std::uint16_t flags;
+    std::uint16_t questions;
+    std::uint16_t answers;
+    std::uint16_t authority;
+    std::uint16_t additional;
+};
 
-1. Support `enum`, `std::array`, `std::string` and `std::vector`
+std::expected<DnsHeader, bento::error> header = bento::decode<DnsHeader>(packet);
+```
+
+The struct is the only description of the format you write. There are no macros, no schema files and no `serialize()` functions, because bento reads your struct with C++26 reflection.
+
+## Why bento
+
+Most serialization libraries choose the byte format for you. With bento, **you** describe the format, so you can read and write layouts that someone else designed:
+
+- **Byte order** is set per struct
+- **Length sizes** are set per field
+- **No hidden padding**: fields are written in the order you declare them
+- **Malformed input is an error**, never a read past the end of the buffer
+- **Mistakes are caught early**: unsupported types don't compile
+- **Your own classes work too**, with a small converter
+
+## Requirements
+
+- GCC 16 or newer, with `-std=c++26 -freflection`
+- CMake 3.25 or newer
+
+GCC's support for reflection is still experimental.
+
+## Getting started
+
+Copy bento into your project, then add it to your `CMakeLists.txt`:
+
+```cmake
+add_subdirectory(bento)
+target_link_libraries(your_app PRIVATE bento)
+```
+
+bento adds the compiler flags it needs.
+
+## Documentation
+
+See [Using bento](docs/usage.md) for examples, supported types and errors.
+
+## Running the tests
+
+```bash
+cmake -B build -DCMAKE_CXX_COMPILER=g++-16
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+## Roadmap
+
+- `std::optional`, `std::map` and other standard containers
+- An annotation for padding, so unused bytes do not need their own field
+- Benchmarks and performance work
