@@ -11,7 +11,25 @@ target_include_directories(bento INTERFACE include)
 target_compile_options(bento INTERFACE -std=c++26 -freflection)
 
 enable_testing()
-add_executable(bento_test tests/bento_test.cpp)
-target_link_libraries(bento_test PRIVATE bento)
-target_compile_options(bento_test PRIVATE -Wall -Wextra)
-add_test(NAME bento_test COMMAND bento_test)
+
+foreach(name numbers structs enums arrays strings vectors pairs maps lengths recipe buffers)
+    add_executable(${name}_test tests/${name}_test.cpp)
+    target_link_libraries(${name}_test PRIVATE bento)
+    target_compile_options(${name}_test PRIVATE -Wall -Wextra)
+    add_test(NAME ${name} COMMAND ${name}_test)
+endforeach()
+
+function(add_compile_error_test name message)
+    add_test(NAME ${name}
+             COMMAND ${CMAKE_CXX_COMPILER} -std=c++26 -freflection -fsyntax-only
+                     -I${CMAKE_CURRENT_SOURCE_DIR}/include
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/compile_errors/${name}.cpp)
+    set_tests_properties(${name} PROPERTIES PASS_REGULAR_EXPRESSION "${message}")
+endfunction()
+
+add_compile_error_test(length_on_number "bento: length<> only works on")
+add_compile_error_test(length_on_array "bento: length<> only works on")
+add_compile_error_test(length_on_struct_field "bento: length<> only works on")
+add_compile_error_test(length_on_struct "bento: length<> goes on a field")
+add_compile_error_test(byte_order_on_number "bento: byte order goes on a struct")
+add_compile_error_test(byte_order_on_struct_field "bento: byte order goes on a struct")

@@ -1,0 +1,30 @@
+#pragma once
+
+#include <bit>
+#include <meta>
+#include <type_traits>
+
+namespace bento {
+
+enum class error {
+    input_too_small,
+    output_too_small,
+    invalid_value,
+    length_too_large,
+};
+
+struct byte_order { std::endian value; };
+
+inline constexpr byte_order big_endian{std::endian::big};
+inline constexpr byte_order little_endian{std::endian::little};
+
+struct length_prefix { std::meta::info type; };
+
+template<typename T>
+    requires std::is_unsigned_v<T> && (!std::is_same_v<T, bool>)
+inline constexpr length_prefix length{^^T};
+
+template<typename T>
+struct recipe;
+
+}

@@ -1,0 +1,32 @@
+# Errors
+
+bento reports bad data while your program runs, and mistakes in your structs when it compiles.
+
+## While running
+
+Functions that can fail return a `std::expected`:
+
+```cpp
+std::expected<User, bento::error> user = bento::unpack<User>(bytes);
+if (!user) {
+    return user.error();
+}
+```
+
+| `bento::error` | Meaning |
+|---|---|
+| `input_too_small` | The input ended before the value was complete |
+| `output_too_small` | The buffer passed to `pack_to` is too small |
+| `invalid_value` | A `bool` was not 0 or 1, an enum value does not exist, or a recipe rejected the data |
+| `length_too_large` | A string, vector or map is too long for its length size |
+
+## When compiling
+
+| Message | What to do |
+|---|---|
+| `unsupported type, write a bento::recipe<T> for it` | [Write a recipe](custom-classes.md) |
+| `structs with a base class are not supported` | Copy the base's fields into the struct, or [write a recipe](custom-classes.md) |
+| `length<> only works on strings, vectors and maps` | Remove `bento::length` from that field |
+| `length<> goes on a field, not on a struct` | Move `bento::length` to a string, vector or map field |
+| `byte order goes on a struct, not on a field` | Move the annotation to the struct |
+| `this type has no fixed size, use wire_size(value) instead` | Call `bento::wire_size(value)` with an object |

@@ -19,7 +19,7 @@ struct [[=bento::big_endian]] DnsHeader {
     std::uint16_t additional;
 };
 
-std::expected<DnsHeader, bento::error> header = bento::decode<DnsHeader>(packet);
+std::expected<DnsHeader, bento::error> header = bento::unpack<DnsHeader>(packet);
 ```
 
 The struct is the only description of the format you write. There are no macros, no schema files and no `serialize()` functions, because bento reads your struct with C++26 reflection.
@@ -33,7 +33,7 @@ Most serialization libraries choose the byte format for you. With bento, **you**
 - **No hidden padding**: fields are written in the order you declare them
 - **Malformed input is an error**, never a read past the end of the buffer
 - **Mistakes are caught early**: unsupported types don't compile
-- **Your own classes work too**, with a small converter
+- **Your own classes work too**, with a small recipe
 
 ## Requirements
 
@@ -55,7 +55,10 @@ bento adds the compiler flags it needs.
 
 ## Documentation
 
-See [Using bento](docs/usage.md) for examples, supported types and errors.
+- [Basic usage](docs/basic-usage.md): packing, unpacking and supported types
+- [Annotations](docs/annotations.md): byte order and length size
+- [Use your own classes](docs/custom-classes.md): write a recipe for a class
+- [Errors](docs/errors.md): what each error means
 
 ## Running the tests
 
@@ -67,6 +70,6 @@ ctest --test-dir build --output-on-failure
 
 ## Roadmap
 
-- `std::optional`, `std::map` and other standard containers
+- `std::optional`, `std::set` and other standard containers
 - An annotation for padding, so unused bytes do not need their own field
 - Benchmarks and performance work
