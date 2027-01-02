@@ -11,10 +11,10 @@
 #include <vector>
 
 struct [[=bento::big_endian]] Message {
-    [[=bento::length<std::uint16_t>]] std::string title;
-    [[=bento::length<std::uint8_t>]] std::vector<std::uint16_t> scores;
-    [[=bento::length<std::uint8_t>]] std::vector<std::string> tags;
-    [[=bento::length<std::uint64_t>]] std::string body;
+    [[=bento::length_type<std::uint16_t>]] std::string title;
+    [[=bento::length_type<std::uint8_t>]] std::vector<std::uint16_t> scores;
+    [[=bento::length_type<std::uint8_t>]] std::vector<std::string> tags;
+    [[=bento::length_type<std::uint64_t>]] std::string body;
     Login login;
 
     bool operator==(const Message&) const = default;

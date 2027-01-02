@@ -68,7 +68,7 @@ struct Player {
 };
 
 struct Login {
-    [[=bento::length<std::uint8_t>]] std::string user;
+    [[=bento::length_type<std::uint8_t>]] std::string user;
     std::string bio;
 
     bool operator==(const Login&) const = default;

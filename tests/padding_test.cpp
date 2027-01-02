@@ -27,9 +27,9 @@ struct [[=bento::big_endian]] Frame {
 };
 
 struct Message {
-    [[=bento::length<std::uint8_t>, =bento::padding_after<1>]] std::string title;
+    [[=bento::length_type<std::uint8_t>, =bento::padding_after<1>]] std::string title;
     [[=bento::padding_after<2>]] std::vector<std::uint8_t> body;
-    [[=bento::padding_after<1>, =bento::length<std::uint8_t>]] std::map<std::uint8_t, bool> flags;
+    [[=bento::padding_after<1>, =bento::length_type<std::uint8_t>]] std::map<std::uint8_t, bool> flags;
     std::uint8_t end;
 
     bool operator==(const Message&) const = default;
@@ -44,7 +44,7 @@ struct MatchesMemory {
 static_assert(bento::wire_size<Header>() == 8);
 static_assert(bento::wire_size<Frame>() == 16);
 static_assert(bento::wire_size<MatchesMemory>() == sizeof(MatchesMemory));
-static_assert(!bento::detail::is_fixed_size<Message>());
+static_assert(!bento::detail::has_fixed_wire_size<Message>());
 
 void test_fixed_size() {
     check_layout(Header{1, 5}, make_bytes(1, 0, 0, 0, 5, 0, 0, 0), "Header");

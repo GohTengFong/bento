@@ -29,7 +29,7 @@ std::array<std::byte, sizeof...(Values)> make_bytes(Values... values) {
 
 template<typename T>
 std::vector<std::byte> pack_bytes(const T& value) {
-    if constexpr (bento::detail::is_fixed_size<T>()) {
+    if constexpr (bento::detail::has_fixed_wire_size<T>()) {
         return std::ranges::to<std::vector>(bento::pack(value));
     } else {
         return bento::pack(value).value_or(std::vector<std::byte>{});

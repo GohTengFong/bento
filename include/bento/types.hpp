@@ -19,11 +19,11 @@ struct byte_order { std::endian value; };
 inline constexpr byte_order big_endian{std::endian::big};
 inline constexpr byte_order little_endian{std::endian::little};
 
-struct length_prefix { std::meta::info type; };
+struct length { std::meta::info type; };
 
 template<typename T>
     requires std::is_unsigned_v<T> && (!std::is_same_v<T, bool>)
-inline constexpr length_prefix length{^^T};
+inline constexpr length length_type{^^T};
 
 struct padding { std::size_t size; };
 

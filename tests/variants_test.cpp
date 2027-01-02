@@ -42,7 +42,7 @@ struct [[=bento::id(MessageType::move)]] Move {
 };
 
 struct [[=bento::id(MessageType::chat)]] Chat {
-    [[=bento::length<std::uint8_t>]] std::string text;
+    [[=bento::length_type<std::uint8_t>]] std::string text;
 
     bool operator==(const Chat&) const = default;
 };
@@ -55,14 +55,14 @@ using GameMessage = std::variant<Move, Chat, Leave>;
 
 struct [[=bento::big_endian]] Packet {
     std::uint32_t sequence;
-    [[=bento::length<std::uint16_t>]] std::vector<OrderMessage> orders;
+    [[=bento::length_type<std::uint16_t>]] std::vector<OrderMessage> orders;
     [[=bento::padding_after<2>]] GameMessage message;
     std::uint8_t end;
 
     bool operator==(const Packet&) const = default;
 };
 
-static_assert(!bento::detail::is_fixed_size<OrderMessage>());
+static_assert(!bento::detail::has_fixed_wire_size<OrderMessage>());
 
 void test_ids() {
     check_layout(OrderMessage{AddOrder{5}}, make_bytes('A', 5, 0), "AddOrder");

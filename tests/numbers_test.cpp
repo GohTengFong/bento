@@ -37,7 +37,7 @@ static_assert(bento::wire_size<Reading>() == 12);
 static_assert(bento::wire_size<Numbers>() == 30);
 static_assert(bento::wire_size<std::uint32_t>() == 4);
 static_assert(bento::wire_size<bool>() == 1);
-static_assert(bento::detail::is_fixed_size<bool>());
+static_assert(bento::detail::has_fixed_wire_size<bool>());
 
 void test_numbers() {
     check_layout(std::uint32_t{1000}, make_bytes(0xE8, 0x03, 0x00, 0x00), "uint32");

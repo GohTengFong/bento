@@ -24,7 +24,7 @@ static_assert(bento::wire_size<Side>() == 1);
 static_assert(bento::wire_size<Status>() == 4);
 static_assert(bento::wire_size<Level>() == 4);
 static_assert(bento::wire_size<Order>() == 11);
-static_assert(bento::detail::is_fixed_size<Order>());
+static_assert(bento::detail::has_fixed_wire_size<Order>());
 
 void test_enums() {
     check_layout(Side::sell, make_bytes(2), "Side");

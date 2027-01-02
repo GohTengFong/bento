@@ -66,18 +66,18 @@ struct bento::recipe<Ticket> {
     }
 };
 
-static_assert(bento::detail::can_copy_bytes<std::uint32_t, std::endian::native>());
-static_assert(bento::detail::can_copy_bytes<char, std::endian::big>());
-static_assert(bento::detail::can_copy_bytes<std::byte, std::endian::big>());
-static_assert(bento::detail::can_copy_bytes<std::uint32_t, std::endian::little>() !=
-              bento::detail::can_copy_bytes<std::uint32_t, std::endian::big>());
-static_assert(!bento::detail::can_copy_bytes<bool, std::endian::native>());
-static_assert(!bento::detail::can_copy_bytes<Side, std::endian::native>());
+static_assert(bento::detail::can_copy_wire_bytes<std::uint32_t, std::endian::native>());
+static_assert(bento::detail::can_copy_wire_bytes<char, std::endian::big>());
+static_assert(bento::detail::can_copy_wire_bytes<std::byte, std::endian::big>());
+static_assert(bento::detail::can_copy_wire_bytes<std::uint32_t, std::endian::little>() !=
+              bento::detail::can_copy_wire_bytes<std::uint32_t, std::endian::big>());
+static_assert(!bento::detail::can_copy_wire_bytes<bool, std::endian::native>());
+static_assert(!bento::detail::can_copy_wire_bytes<Side, std::endian::native>());
 
-static_assert(bento::detail::can_read_unchecked<Sample>());
-static_assert(bento::detail::can_read_unchecked<std::pair<std::uint8_t, bool>>());
-static_assert(!bento::detail::can_read_unchecked<std::pair<const std::uint8_t, bool>>());
-static_assert(!bento::detail::can_read_unchecked<BigLists>());
+static_assert(bento::detail::can_prevalidate<Sample>());
+static_assert(bento::detail::can_prevalidate<std::pair<std::uint8_t, bool>>());
+static_assert(!bento::detail::can_prevalidate<std::pair<const std::uint8_t, bool>>());
+static_assert(!bento::detail::can_prevalidate<BigLists>());
 static_assert(bento::detail::can_read_in_place<BigLists>());
 static_assert(!bento::detail::can_read_in_place<Ticket>());
 
