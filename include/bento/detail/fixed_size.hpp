@@ -4,6 +4,7 @@
 #include <bento/detail/traits.hpp>
 
 #include <meta>
+#include <tuple>
 #include <type_traits>
 
 namespace bento::detail {
@@ -17,7 +18,7 @@ consteval bool has_fixed_wire_size() {
     } else if constexpr (detail::is_length_prefixed_v<T> || detail::is_variant_v<T>) {
         return false;
     } else if constexpr (detail::is_array_v<T>) {
-        return detail::has_fixed_wire_size<typename T::value_type>();
+        return std::tuple_size_v<T> == 0 || detail::has_fixed_wire_size<typename T::value_type>();
     } else if constexpr (detail::is_pair_v<T>) {
         return detail::has_fixed_wire_size<std::remove_const_t<typename T::first_type>>() &&
                detail::has_fixed_wire_size<typename T::second_type>();
