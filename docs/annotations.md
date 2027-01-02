@@ -5,7 +5,10 @@ Annotations change how a struct is packed. They use the C++26 `[[=value]]` synta
 | Annotation | Goes on | Default |
 |---|---|---|
 | `bento::big_endian`, `bento::little_endian` | A struct | Little-endian |
-| `bento::length<T>` | A string, vector or map field | `std::uint32_t` |
+| `bento::length<T>` | A string, vector, set or map field | `std::uint32_t` |
+| `bento::padding_after<N>` | Any field | No padding |
+
+A field can have several annotations, separated by commas. Using the same kind twice is a compile error.
 
 ## Byte order
 
@@ -27,7 +30,7 @@ These annotations go on a struct. Putting one on a field is a compile error.
 
 ## Length size
 
-Strings, vectors and maps start with their length, stored in 4 bytes. Use `bento::length` to choose another size:
+Strings, vectors, sets and maps start with their length, stored in 4 bytes. Use `bento::length` to choose another size:
 
 ```cpp
 struct Login {
@@ -40,4 +43,23 @@ A value that is too long for its length is an error, and is never cut short.
 
 `T` can be any unsigned integer type.
 
-`bento::length` goes on a string, vector or map field. Putting it on anything else, including a struct, is a compile error.
+`bento::length` goes on a string, vector, set or map field. Putting it on anything else, including a struct, is a compile error.
+
+## Padding
+
+Structs are packed with no gaps. Use `bento::padding_after` to add unused bytes after a field:
+
+```cpp
+struct Header {
+    [[=bento::padding_after<3>]] std::uint8_t version;
+    std::uint16_t size;
+};
+```
+
+`Header{1, 5}` packs to `01 00 00 00 05 00`.
+
+Padding is written as zeros. When unpacking, it is skipped and can hold any bytes.
+
+After a string, vector, set or map, the padding is always the same size, however long the value is.
+
+`bento::padding_after` goes on a field. Putting it on a struct is a compile error.

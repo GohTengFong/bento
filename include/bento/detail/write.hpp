@@ -7,6 +7,7 @@
 #include <bento/detail/swap_bytes.hpp>
 #include <bento/detail/traits.hpp>
 
+#include <algorithm>
 #include <bit>
 #include <cstddef>
 #include <cstring>
@@ -24,7 +25,7 @@ bool lengths_fit(const T& value) {
         return true;
     } else if constexpr (detail::is_std_string_v<T>) {
         return std::in_range<LengthType>(value.size());
-    } else if constexpr (detail::is_std_vector_v<T> || detail::is_map_v<T>) {
+    } else if constexpr (detail::has_length_v<T>) {
         if (!std::in_range<LengthType>(value.size())) {
             return false;
         }
@@ -101,6 +102,7 @@ std::byte* write(const T& value, std::byte* output) {
             using FieldLengthType = [:detail::length_type_of<field>():];
 
             output = detail::write<struct_byte_order, FieldLengthType>(value.[:field:], output);
+            output = std::fill_n(output, detail::padding_size_of(field), std::byte{0});
         }
 
         return output;

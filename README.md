@@ -7,20 +7,7 @@
   A header-only C++26 library that converts between structs and binary data.
 </p>
 
-```cpp
-#include <bento/bento.hpp>
-
-struct [[=bento::big_endian]] DnsHeader {
-    std::uint16_t id;
-    std::uint16_t flags;
-    std::uint16_t questions;
-    std::uint16_t answers;
-    std::uint16_t authority;
-    std::uint16_t additional;
-};
-
-std::expected<DnsHeader, bento::error> header = bento::unpack<DnsHeader>(packet);
-```
+> **Early version:** the byte layout may still change, so do not rely on it for long-term storage yet.
 
 The struct is the only description of the format you write. There are no macros, no schema files and no `serialize()` functions, because bento reads your struct with C++26 reflection.
 
@@ -70,6 +57,11 @@ ctest --test-dir build --output-on-failure
 
 ## Roadmap
 
-- `std::optional`, `std::set` and other standard containers
-- An annotation for padding, so unused bytes do not need their own field
-- Benchmarks and performance work
+- `std::variant` (automatically detect message types and then unpack into it)
+- More ways to read: lazy reading and no-copy reading
+- Performance work
+- Benchmarking
+
+## License
+
+bento is available under the [MIT License](LICENSE).

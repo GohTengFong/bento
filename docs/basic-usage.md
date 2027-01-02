@@ -14,7 +14,7 @@ std::array<std::byte, 7> bytes = bento::pack(User{1000, true, 30});
 std::expected<User, bento::error> user = bento::unpack<User>(bytes);
 ```
 
-If the struct contains a string, a vector or a map, its size is only known at runtime, and packing can fail. `pack` then returns a `std::expected` (see [errors](errors.md)):
+If the struct contains a string, vector, set or map, its size is only known at runtime, and packing can fail. `pack` then returns a `std::expected` (see [errors](errors.md)):
 
 ```cpp
 struct Player {
@@ -50,7 +50,7 @@ If `pack_to` fails, the buffer is unchanged. If `unpack_to` fails, your object i
 static_assert(bento::wire_size<DnsHeader>() == 12);
 ```
 
-`bento::wire_size(value)` gives the size of a particular object, and also works for types containing strings, vectors and maps.
+`bento::wire_size(value)` gives the size of a particular object, and also works for types containing strings, vectors, sets and maps.
 
 ## Supported types
 
@@ -63,16 +63,17 @@ static_assert(bento::wire_size<DnsHeader>() == 12);
 | `std::array<T, N>` | `N` elements |
 | `std::string` | [Length](annotations.md#length-size), then characters |
 | `std::vector<T>` | Length, then elements |
+| `std::set<T>`, `std::unordered_set<T>` | Length, then elements |
 | `std::pair<A, B>` | First value, then second |
 | `std::map<K, V>`, `std::unordered_map<K, V>` | Length, then each key and its value |
-| Structs | Each field in order, with no padding |
+| Structs | Each field in order, with no gaps unless you [add padding](annotations.md#padding) |
 | Classes with a `bento::recipe` | The plain struct that the recipe returns |
 
 These can be combined freely, for example as a vector of structs that contain strings.
 
-If the input contains the same map key twice, the last value is kept.
+If the input contains the same map key twice, the last value is kept. If a set contains the same element twice, one is kept.
 
-An `unordered_map` has no fixed order, so two equal ones can pack to different bytes. Use `std::map` if you compare or hash the result.
+`std::unordered_map` and `std::unordered_set` have no fixed order, so two equal ones can pack to different bytes. Use `std::map` or `std::set` if you compare or hash the result.
 
 Structs must have public fields, and no base classes or constructors. For anything else, [write a recipe](custom-classes.md).
 

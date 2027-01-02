@@ -35,7 +35,7 @@ consteval std::size_t wire_size() {
         template for (constexpr std::meta::info field : detail::fields<T>()) {
             using FieldType = [:std::meta::type_of(field):];
 
-            size += bento::wire_size<FieldType>();
+            size += bento::wire_size<FieldType>() + detail::padding_size_of(field);
         }
 
         return size;
@@ -58,7 +58,7 @@ std::size_t wire_size(const T& value) {
         }
 
         return size;
-    } else if constexpr (detail::is_std_vector_v<T> || detail::is_map_v<T>) {
+    } else if constexpr (detail::has_length_v<T>) {
         std::size_t size = sizeof(LengthType);
 
         for (const auto& element : value) {
@@ -74,7 +74,8 @@ std::size_t wire_size(const T& value) {
         template for (constexpr std::meta::info field : detail::fields<T>()) {
             using FieldLengthType = [:detail::length_type_of<field>():];
 
-            size += bento::wire_size<FieldLengthType>(value.[:field:]);
+            size += bento::wire_size<FieldLengthType>(value.[:field:]) +
+                    detail::padding_size_of(field);
         }
 
         return size;

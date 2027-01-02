@@ -1,6 +1,7 @@
 #pragma once
 
 #include <bit>
+#include <cstddef>
 #include <meta>
 #include <type_traits>
 
@@ -23,6 +24,11 @@ struct length_prefix { std::meta::info type; };
 template<typename T>
     requires std::is_unsigned_v<T> && (!std::is_same_v<T, bool>)
 inline constexpr length_prefix length{^^T};
+
+struct padding { std::size_t size; };
+
+template<std::size_t Size>
+inline constexpr padding padding_after{Size};
 
 template<typename T>
 struct recipe;

@@ -18,7 +18,7 @@ if (!user) {
 | `input_too_small` | The input ended before the value was complete |
 | `output_too_small` | The buffer passed to `pack_to` is too small |
 | `invalid_value` | A `bool` was not 0 or 1, an enum value does not exist, or a recipe rejected the data |
-| `length_too_large` | A string, vector or map is too long for its length size |
+| `length_too_large` | A string, vector, set or map is too long for its length size |
 
 ## When compiling
 
@@ -26,7 +26,9 @@ if (!user) {
 |---|---|
 | `unsupported type, write a bento::recipe<T> for it` | [Write a recipe](custom-classes.md) |
 | `structs with a base class are not supported` | Copy the base's fields into the struct, or [write a recipe](custom-classes.md) |
-| `length<> only works on strings, vectors and maps` | Remove `bento::length` from that field |
-| `length<> goes on a field, not on a struct` | Move `bento::length` to a string, vector or map field |
+| `length<> only works on strings, vectors, sets and maps` | Remove `bento::length` from that field |
+| `length<> goes on a field, not on a struct` | Move `bento::length` to a string, vector, set or map field |
 | `byte order goes on a struct, not on a field` | Move the annotation to the struct |
+| `padding_after<> goes on a field, not on a struct` | Move `bento::padding_after` to a field |
+| `the same kind of annotation is used twice` | Keep only one of them |
 | `this type has no fixed size, use wire_size(value) instead` | Call `bento::wire_size(value)` with an object |

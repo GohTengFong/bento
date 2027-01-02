@@ -8,9 +8,11 @@
 #include <cstdint>
 #include <expected>
 #include <map>
+#include <set>
 #include <string>
 #include <type_traits>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -47,8 +49,17 @@ template<typename... Args>
 inline constexpr bool is_map_v<std::unordered_map<Args...>> = true;
 
 template<typename T>
-inline constexpr bool has_length_v =
-    detail::is_std_string_v<T> || detail::is_std_vector_v<T> || detail::is_map_v<T>;
+inline constexpr bool is_set_v = false;
+
+template<typename... Args>
+inline constexpr bool is_set_v<std::set<Args...>> = true;
+
+template<typename... Args>
+inline constexpr bool is_set_v<std::unordered_set<Args...>> = true;
+
+template<typename T>
+inline constexpr bool has_length_v = detail::is_std_string_v<T> || detail::is_std_vector_v<T> ||
+                                     detail::is_map_v<T> || detail::is_set_v<T>;
 
 template<typename T>
 inline constexpr bool has_recipe_v = requires { sizeof(recipe<T>); };

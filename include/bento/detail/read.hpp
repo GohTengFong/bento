@@ -170,6 +170,26 @@ std::expected<T, error> read(std::span<const std::byte>& input) {
         }
 
         return value;
+    } else if constexpr (detail::is_set_v<T>) {
+        using ElementType = typename T::value_type;
+
+        std::expected<LengthType, error> length = detail::read_length<ByteOrder, LengthType>(input);
+        if (!length) {
+            return std::unexpected(length.error());
+        }
+
+        T value;
+
+        for (LengthType i = 0; i < *length; ++i) {
+            std::expected<ElementType, error> element = detail::read<ByteOrder, ElementType>(input);
+            if (!element) {
+                return std::unexpected(element.error());
+            }
+
+            value.insert(std::move(*element));
+        }
+
+        return value;
     } else {
         constexpr std::endian struct_byte_order = detail::byte_order_of<T>(ByteOrder);
 
@@ -186,6 +206,13 @@ std::expected<T, error> read(std::span<const std::byte>& input) {
             }
 
             value.[:field:] = std::move(*field_value);
+
+            std::size_t padding_size = detail::padding_size_of(field);
+            if (input.size() < padding_size) {
+                return std::unexpected(error::input_too_small);
+            }
+
+            input = input.subspan(padding_size);
         }
 
         return value;
