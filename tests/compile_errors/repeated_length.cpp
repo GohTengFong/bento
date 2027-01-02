@@ -4,7 +4,7 @@
 #include <string>
 
 struct Player {
-    [[=bento::length<std::uint8_t>, =bento::length<std::uint16_t>]] std::string name;
+    [[=bento::length_type<std::uint8_t>, =bento::length_type<std::uint16_t>]] std::string name;
 };
 
 auto bytes = bento::pack(Player{});

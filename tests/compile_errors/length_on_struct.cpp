@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <string>
 
-struct [[=bento::length<std::uint8_t>]] Player {
+struct [[=bento::length_type<std::uint8_t>]] Player {
     std::string name;
 };
 

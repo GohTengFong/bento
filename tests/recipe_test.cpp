@@ -61,7 +61,7 @@ private:
 };
 
 struct UsernameData {
-    [[=bento::length<std::uint8_t>]] std::string text;
+    [[=bento::length_type<std::uint8_t>]] std::string text;
 };
 
 template<>
@@ -87,8 +87,8 @@ struct [[=bento::big_endian]] Booking {
 static_assert(bento::detail::has_recipe_v<DateRange>);
 static_assert(!bento::detail::has_recipe_v<User>);
 static_assert(std::is_same_v<bento::detail::recipe_data_t<DateRange>, DateRangeData>);
-static_assert(bento::detail::is_fixed_size<DateRange>());
-static_assert(!bento::detail::is_fixed_size<Username>());
+static_assert(bento::detail::has_fixed_wire_size<DateRange>());
+static_assert(!bento::detail::has_fixed_wire_size<Username>());
 static_assert(bento::wire_size<DateRange>() == 8);
 
 void test_recipe() {

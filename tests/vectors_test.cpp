@@ -17,8 +17,8 @@ struct [[=bento::big_endian]] Team {
     bool operator==(const Team&) const = default;
 };
 
-static_assert(!bento::detail::is_fixed_size<std::vector<std::uint16_t>>());
-static_assert(!bento::detail::is_fixed_size<Team>());
+static_assert(!bento::detail::has_fixed_wire_size<std::vector<std::uint16_t>>());
+static_assert(!bento::detail::has_fixed_wire_size<Team>());
 
 void test_vectors() {
     check_layout(std::vector<std::uint16_t>{10, 20}, make_bytes(2, 0, 0, 0, 10, 0, 20, 0),

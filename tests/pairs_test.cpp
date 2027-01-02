@@ -10,8 +10,8 @@
 
 static_assert(bento::wire_size<std::pair<std::uint8_t, std::uint32_t>>() == 5);
 static_assert(bento::wire_size<std::pair<const std::uint8_t, Location>>() == 5);
-static_assert(!bento::detail::is_fixed_size<std::pair<const std::string, int>>());
-static_assert(!bento::detail::is_fixed_size<std::pair<int, std::string>>());
+static_assert(!bento::detail::has_fixed_wire_size<std::pair<const std::string, int>>());
+static_assert(!bento::detail::has_fixed_wire_size<std::pair<int, std::string>>());
 
 void test_pairs() {
     check_layout(std::pair<std::uint8_t, std::uint16_t>{1, 5}, make_bytes(1, 5, 0), "pair");

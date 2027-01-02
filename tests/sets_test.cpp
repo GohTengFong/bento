@@ -22,15 +22,15 @@ struct Point {
 };
 
 struct [[=bento::big_endian]] Article {
-    [[=bento::length<std::uint8_t>]] std::set<std::uint16_t> tags;
+    [[=bento::length_type<std::uint8_t>]] std::set<std::uint16_t> tags;
     [[=bento::padding_after<2>]] std::unordered_set<std::uint16_t> readers;
     std::uint16_t id;
 
     bool operator==(const Article&) const = default;
 };
 
-static_assert(!bento::detail::is_fixed_size<std::set<int>>());
-static_assert(!bento::detail::is_fixed_size<std::unordered_set<int>>());
+static_assert(!bento::detail::has_fixed_wire_size<std::set<int>>());
+static_assert(!bento::detail::has_fixed_wire_size<std::unordered_set<int>>());
 
 void test_sets() {
     check_layout(std::set<std::uint16_t>{9, 5}, make_bytes(2, 0, 0, 0, 5, 0, 9, 0), "set");

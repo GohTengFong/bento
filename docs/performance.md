@@ -25,17 +25,17 @@ Times are in nanoseconds, so lower is better. Lists have 1,000 elements unless s
 
 | Old code | Replaced by |
 |---|---|
-| The loop over elements in `write`, for arrays and for lists | `write_elements` |
+| The loop over elements in `write_to`, for arrays and for lists | `write_elements` |
 | The loop over elements in `wire_size(value)`, if they have a fixed size | One multiplication |
-| The loop over elements in `lengths_fit`, if they have a fixed size | Nothing, as the check is not needed |
+| The loop over elements in `has_valid_lengths`, if they have a fixed size | Nothing, as the check is not needed |
 
-`can_copy_bytes` does not replace anything. It is a new check that `write_elements` uses.
+`can_copy_wire_bytes` does not replace anything. It is a new check that `write_elements` uses.
 
-This is the old loop, which was in `write` twice:
+This is the old loop, which was in `write_to` twice:
 
 ```cpp
 for (const auto& element : value) {
-    output = detail::write<ByteOrder>(element, output);
+    output = detail::write_to<ByteOrder>(element, output);
 }
 
 return output;
@@ -49,11 +49,11 @@ return detail::write_elements<ByteOrder>(value, output);
 
 ### Functions
 
-**`can_copy_bytes`** (new, `detail/traits.hpp`) is true if the bytes of a type in memory are already its packed bytes. Numbers in the other byte order need swapping, and a `bool` must be checked when it is read, so neither can be copied as it is.
+**`can_copy_wire_bytes`** (new, `detail/traits.hpp`) is true if the bytes of a type in memory are already its packed bytes. Numbers in the other byte order need swapping, and a `bool` must be checked when it is read, so neither can be copied as it is.
 
 ```cpp
 template<typename T, std::endian ByteOrder>
-consteval bool can_copy_bytes() {
+consteval bool can_copy_wire_bytes() {
     if constexpr (std::is_same_v<T, std::byte>) {
         return true;
     } else {
@@ -71,11 +71,11 @@ std::byte* write_elements(const Range& elements, std::byte* output) {
     using ElementType = std::ranges::range_value_t<Range>;
 
     if constexpr (std::ranges::contiguous_range<Range> &&
-                  detail::can_copy_bytes<ElementType, ByteOrder>()) {
+                  detail::can_copy_wire_bytes<ElementType, ByteOrder>()) {
         return std::ranges::copy(std::as_bytes(std::span(elements)), output).out;
     } else {
         for (const auto& element : elements) {
-            output = detail::write<ByteOrder>(element, output);
+            output = detail::write_to<ByteOrder>(element, output);
         }
 
         return output;
@@ -85,8 +85,8 @@ std::byte* write_elements(const Range& elements, std::byte* output) {
 
 | Changed function | Change |
 |---|---|
-| `write` | Uses `write_elements` for arrays, strings, vectors, sets and maps |
-| `lengths_fit` | Skips the elements of a list if they have a fixed size |
+| `write_to` | Uses `write_elements` for arrays, strings, vectors, sets and maps |
+| `has_valid_lengths` | Skips the elements of a list if they have a fixed size |
 | `wire_size(value)` | Multiplies the size of one element by their number if they have a fixed size |
 
 ## Step 2: check fixed-size types once
@@ -112,11 +112,11 @@ The old `read` had one branch each for `bool`, numbers and enums. All three are 
 | Old part of `read` | Replaced by |
 |---|---|
 | The size check for numbers, which ran once per field | One size check for the whole type, in `read` |
-| The check that a `bool` is 0 or 1 | `has_valid_bytes` |
-| The loop that looks for an enum value | `has_valid_bytes` |
+| The check that a `bool` is 0 or 1 | `validate_bytes` |
+| The loop that looks for an enum value | `validate_bytes` |
 | `std::memcpy` and `swap_bytes` for numbers | `read_unchecked` |
 
-`can_read_unchecked` does not replace anything. It is a new check that decides if a type can be read this way.
+`can_prevalidate` does not replace anything. It is a new check that decides if a type can be read this way.
 
 This is the old branch for numbers, which ran for every field:
 
@@ -145,7 +145,7 @@ if (input.size() < size) {
     return std::unexpected(error::input_too_small);
 }
 
-if (!detail::has_valid_bytes<ByteOrder, T>(input.data())) {
+if (!detail::validate_bytes<ByteOrder, T>(input.data())) {
     return std::unexpected(error::invalid_value);
 }
 
@@ -177,29 +177,29 @@ id = 5      | active | age = 30
 
 | Function | Question | For `User` |
 |---|---|---|
-| `can_read_unchecked` | Can this type be copied in without checking each field? | Yes, it only holds numbers and a `bool` |
-| `has_valid_bytes` | Are these bytes allowed? | Yes, `active` is 0 or 1 |
+| `can_prevalidate` | Can this type be copied in without checking each field? | Yes, it only holds numbers and a `bool` |
+| `validate_bytes` | Are these bytes allowed? | Yes, `active` is 0 or 1 |
 | `read_unchecked` | None, it copies the bytes | `id = 5`, `active = true`, `age = 30` |
 
 Each one goes through numbers, enums, arrays, pairs and structs in the same way, so only the struct part is shown where a function is long.
 
-**`can_read_unchecked`** only looks at the type, so it is answered when compiling. It is true for numbers, enums, and the arrays, pairs and structs made from them.
+**`can_prevalidate`** only looks at the type, so it is answered when compiling. It is true for numbers, enums, and the arrays, pairs and structs made from them.
 
-It is not the same as `is_fixed_size`. A class with a recipe can have a fixed size, but its `from_data` function can still reject the data, so it cannot simply be copied in.
+It is not the same as `has_fixed_wire_size`. A class with a recipe can have a fixed size, but its `from_data` function can still reject the data, so it cannot simply be copied in.
 
-**`has_valid_bytes`** checks the bytes without changing anything. Only two kinds of type can be invalid: a `bool` that is not 0 or 1, and an enum with a value that does not exist. Numbers accept any bytes.
+**`validate_bytes`** checks the bytes without changing anything. Only two kinds of type can be invalid: a `bool` that is not 0 or 1, and an enum with a value that does not exist. Numbers accept any bytes.
 
 Checking before reading means that a failed `unpack_to` leaves your object unchanged.
 
 ```cpp
 template<std::endian ByteOrder, typename T>
-bool has_valid_bytes(const std::byte* input) {
+bool validate_bytes(const std::byte* input) {
     ...
 
     template for (constexpr std::meta::info field : detail::fields<T>()) {
         using FieldType = [:std::meta::type_of(field):];
 
-        if (!detail::has_valid_bytes<struct_byte_order, FieldType>(input)) {
+        if (!detail::validate_bytes<struct_byte_order, FieldType>(input)) {
             return false;
         }
 
@@ -324,11 +324,11 @@ std::expected<void, error> read_elements(std::span<const std::byte>& input, Rang
                                          std::size_t length) {
     using ElementType = typename Range::value_type;
 
-    if constexpr (detail::is_std_string_v<Range>) {
+    if constexpr (detail::is_string_v<Range>) {
         elements.assign(reinterpret_cast<const char*>(input.data()), length);
         input = input.subspan(length);
     } else if constexpr (std::ranges::contiguous_range<Range> &&
-                         detail::can_read_unchecked<ElementType>()) {
+                         detail::can_prevalidate<ElementType>()) {
         constexpr std::size_t element_size = bento::wire_size<ElementType>();
         std::size_t size = length * element_size;
 
@@ -338,13 +338,13 @@ std::expected<void, error> read_elements(std::span<const std::byte>& input, Rang
 
         elements.resize(length);
 
-        if constexpr (detail::can_copy_bytes<ElementType, ByteOrder>()) {
+        if constexpr (detail::can_copy_wire_bytes<ElementType, ByteOrder>()) {
             std::ranges::copy(input.first(size),
                               std::as_writable_bytes(std::span(elements)).data());
             input = input.subspan(size);
         } else {
             for (ElementType& element : elements) {
-                if (!detail::has_valid_bytes<ByteOrder, ElementType>(input.data())) {
+                if (!detail::validate_bytes<ByteOrder, ElementType>(input.data())) {
                     return std::unexpected(error::invalid_value);
                 }
 
@@ -438,7 +438,7 @@ consteval bool can_read_in_place() {
 ### How they fit together
 
 ```
-unpack -> read -> read_to -> fixed size:  has_valid_bytes, then read_unchecked
+unpack -> read -> read_to -> fixed size:  validate_bytes, then read_unchecked
                           -> list:        read_elements, then append_element
                           -> struct:      read_to for each field
 ```
@@ -448,15 +448,15 @@ unpack -> read -> read_to -> fixed size:  has_valid_bytes, then read_unchecked
 Packing:
 
 1. `pack` in `bento.hpp` checks the lengths, finds the size and then writes.
-2. `write` in `detail/write.hpp` has one branch for each kind of type.
-3. `write_elements` and `can_copy_bytes` copy a whole list at once.
+2. `write_to` in `detail/write.hpp` has one branch for each kind of type.
+3. `write_elements` and `can_copy_wire_bytes` copy a whole list at once.
 
 Unpacking:
 
 1. `unpack` and `unpack_to` in `bento.hpp` are the starting points.
 2. `read` in `detail/read.hpp` creates an empty value and calls `read_to`.
-3. `read_to` has one branch for each kind of type, like `write`.
-4. `can_read_unchecked`, `has_valid_bytes` and `read_unchecked` handle the first branch of `read_to`.
+3. `read_to` has one branch for each kind of type, like `write_to`.
+4. `can_prevalidate`, `validate_bytes` and `read_unchecked` handle the first branch of `read_to`.
 5. `read_elements` and `append_element` handle lists.
 
 ## All steps together

@@ -18,9 +18,9 @@ struct [[=bento::big_endian]] BigMessage {
     bool operator==(const BigMessage&) const = default;
 };
 
-static_assert(!bento::detail::is_fixed_size<std::string>());
-static_assert(!bento::detail::is_fixed_size<Player>());
-static_assert(!bento::detail::is_fixed_size<std::array<Player, 2>>());
+static_assert(!bento::detail::has_fixed_wire_size<std::string>());
+static_assert(!bento::detail::has_fixed_wire_size<Player>());
+static_assert(!bento::detail::has_fixed_wire_size<std::array<Player, 2>>());
 static_assert(std::is_same_v<decltype(bento::pack(Player{})),
                              std::expected<std::vector<std::byte>, bento::error>>);
 

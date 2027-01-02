@@ -28,7 +28,7 @@ struct [[=bento::big_endian]] Grid {
 static_assert(bento::wire_size<Stock>() == 8);
 static_assert(bento::wire_size<Grid>() == 18);
 static_assert(bento::wire_size<std::array<std::uint32_t, 0>>() == 0);
-static_assert(bento::detail::is_fixed_size<Grid>());
+static_assert(bento::detail::has_fixed_wire_size<Grid>());
 
 void test_arrays() {
     check_layout(std::array<std::uint16_t, 3>{1, 2, 3}, make_bytes(1, 0, 2, 0, 3, 0), "array");

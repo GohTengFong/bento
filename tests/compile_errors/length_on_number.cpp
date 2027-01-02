@@ -3,7 +3,7 @@
 #include <cstdint>
 
 struct User {
-    [[=bento::length<std::uint8_t>]] std::uint16_t age;
+    [[=bento::length_type<std::uint8_t>]] std::uint16_t age;
 };
 
 auto bytes = bento::pack(User{});

@@ -18,19 +18,19 @@ namespace bento {
 
 template<typename T>
 [[nodiscard]] auto pack(const T& value) {
-    if constexpr (detail::is_fixed_size<T>()) {
+    if constexpr (detail::has_fixed_wire_size<T>()) {
         std::array<std::byte, bento::wire_size<T>()> output;
-        detail::write<detail::default_byte_order>(value, output.data());
+        detail::write_to<detail::default_byte_order>(value, output.data());
         return output;
     } else {
         using Result = std::expected<std::vector<std::byte>, error>;
 
-        if (!detail::lengths_fit(value)) {
+        if (!detail::has_valid_lengths(value)) {
             return Result(std::unexpected(error::length_too_large));
         }
 
         std::vector<std::byte> output(bento::wire_size(value));
-        detail::write<detail::default_byte_order>(value, output.data());
+        detail::write_to<detail::default_byte_order>(value, output.data());
         return Result(std::move(output));
     }
 }
@@ -38,7 +38,7 @@ template<typename T>
 template<typename T>
 [[nodiscard]] std::expected<std::size_t, error> pack_to(const T& value,
                                                         std::span<std::byte> output) {
-    if (!detail::lengths_fit(value)) {
+    if (!detail::has_valid_lengths(value)) {
         return std::unexpected(error::length_too_large);
     }
 
@@ -48,7 +48,7 @@ template<typename T>
         return std::unexpected(error::output_too_small);
     }
 
-    detail::write<detail::default_byte_order>(value, output.data());
+    detail::write_to<detail::default_byte_order>(value, output.data());
 
     return size;
 }
@@ -63,7 +63,7 @@ template<typename T>
                                                           T& value) {
     std::size_t input_size = input.size();
 
-    if constexpr (detail::can_read_unchecked<T>()) {
+    if constexpr (detail::can_prevalidate<T>()) {
         std::expected<void, error> result =
             detail::read_to<detail::default_byte_order>(input, value);
         if (!result) {

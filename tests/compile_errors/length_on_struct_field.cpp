@@ -8,7 +8,7 @@ struct Address {
 };
 
 struct Person {
-    [[=bento::length<std::uint8_t>]] Address address;
+    [[=bento::length_type<std::uint8_t>]] Address address;
 };
 
 auto bytes = bento::pack(Person{});

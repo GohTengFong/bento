@@ -21,44 +21,43 @@
 namespace bento::detail {
 
 template<typename LengthType = detail::default_length_type, typename T>
-bool lengths_fit(const T& value) {
+bool has_valid_lengths(const T& value) {
     if constexpr (detail::has_recipe_v<T>) {
-        return detail::lengths_fit(recipe<T>::to_data(value));
-    } else if constexpr (detail::is_fixed_size<T>()) {
+        return detail::has_valid_lengths(recipe<T>::to_data(value));
+    } else if constexpr (detail::has_fixed_wire_size<T>()) {
         return true;
-    } else if constexpr (detail::is_std_string_v<T>) {
-        return std::in_range<LengthType>(value.size());
-    } else if constexpr (detail::has_length_v<T>) {
+    } else if constexpr (detail::is_length_prefixed_v<T>) {
         if (!std::in_range<LengthType>(value.size())) {
             return false;
         }
 
-        if constexpr (!detail::is_fixed_size<std::ranges::range_value_t<T>>()) {
+        if constexpr (!detail::has_fixed_wire_size<std::ranges::range_value_t<T>>()) {
             for (const auto& element : value) {
-                if (!detail::lengths_fit(element)) {
+                if (!detail::has_valid_lengths(element)) {
                     return false;
                 }
             }
         }
 
         return true;
-    } else if constexpr (detail::is_std_array_v<T>) {
+    } else if constexpr (detail::is_array_v<T>) {
         for (const auto& element : value) {
-            if (!detail::lengths_fit(element)) {
+            if (!detail::has_valid_lengths(element)) {
                 return false;
             }
         }
 
         return true;
-    } else if constexpr (detail::is_std_pair_v<T>) {
-        return detail::lengths_fit(value.first) && detail::lengths_fit(value.second);
-    } else if constexpr (detail::is_std_variant_v<T>) {
-        return std::visit([](const auto& message) { return detail::lengths_fit(message); }, value);
+    } else if constexpr (detail::is_pair_v<T>) {
+        return detail::has_valid_lengths(value.first) && detail::has_valid_lengths(value.second);
+    } else if constexpr (detail::is_variant_v<T>) {
+        return std::visit(
+            [](const auto& message) { return detail::has_valid_lengths(message); }, value);
     } else {
         template for (constexpr std::meta::info field : detail::fields<T>()) {
             using FieldLengthType = [:detail::length_type_of<field>():];
 
-            if (!detail::lengths_fit<FieldLengthType>(value.[:field:])) {
+            if (!detail::has_valid_lengths<FieldLengthType>(value.[:field:])) {
                 return false;
             }
         }
@@ -68,18 +67,18 @@ bool lengths_fit(const T& value) {
 }
 
 template<std::endian ByteOrder, typename LengthType = detail::default_length_type, typename T>
-std::byte* write(const T& value, std::byte* output);
+std::byte* write_to(const T& value, std::byte* output);
 
 template<std::endian ByteOrder, typename Range>
 std::byte* write_elements(const Range& elements, std::byte* output) {
     using ElementType = std::ranges::range_value_t<Range>;
 
     if constexpr (std::ranges::contiguous_range<Range> &&
-                  detail::can_copy_bytes<ElementType, ByteOrder>()) {
+                  detail::can_copy_wire_bytes<ElementType, ByteOrder>()) {
         return std::ranges::copy(std::as_bytes(std::span(elements)), output).out;
     } else {
         for (const auto& element : elements) {
-            output = detail::write<ByteOrder>(element, output);
+            output = detail::write_to<ByteOrder>(element, output);
         }
 
         return output;
@@ -87,13 +86,13 @@ std::byte* write_elements(const Range& elements, std::byte* output) {
 }
 
 template<std::endian ByteOrder, typename LengthType, typename T>
-std::byte* write(const T& value, std::byte* output) {
+std::byte* write_to(const T& value, std::byte* output) {
     if constexpr (detail::has_recipe_v<T>) {
-        return detail::write<ByteOrder>(recipe<T>::to_data(value), output);
+        return detail::write_to<ByteOrder>(recipe<T>::to_data(value), output);
     } else if constexpr (std::is_arithmetic_v<T>) {
         T number = value;
 
-        if constexpr (ByteOrder != std::endian::native) {
+        if constexpr (!detail::is_native_byte_order_v<ByteOrder>) {
             number = detail::swap_bytes(number);
         }
 
@@ -101,23 +100,23 @@ std::byte* write(const T& value, std::byte* output) {
 
         return output + sizeof(T);
     } else if constexpr (std::is_enum_v<T>) {
-        return detail::write<ByteOrder>(static_cast<detail::enum_integer_t<T>>(value), output);
-    } else if constexpr (detail::has_length_v<T>) {
-        output = detail::write<ByteOrder>(static_cast<LengthType>(value.size()), output);
+        return detail::write_to<ByteOrder>(static_cast<detail::enum_wire_type_t<T>>(value), output);
+    } else if constexpr (detail::is_length_prefixed_v<T>) {
+        output = detail::write_to<ByteOrder>(static_cast<LengthType>(value.size()), output);
 
         return detail::write_elements<ByteOrder>(value, output);
-    } else if constexpr (detail::is_std_array_v<T>) {
+    } else if constexpr (detail::is_array_v<T>) {
         return detail::write_elements<ByteOrder>(value, output);
-    } else if constexpr (detail::is_std_pair_v<T>) {
-        output = detail::write<ByteOrder>(value.first, output);
-        output = detail::write<ByteOrder>(value.second, output);
+    } else if constexpr (detail::is_pair_v<T>) {
+        output = detail::write_to<ByteOrder>(value.first, output);
+        output = detail::write_to<ByteOrder>(value.second, output);
 
         return output;
-    } else if constexpr (detail::is_std_variant_v<T>) {
-        template for (constexpr std::size_t index : detail::variant_indexes<T>()) {
+    } else if constexpr (detail::is_variant_v<T>) {
+        template for (constexpr std::size_t index : detail::variant_indices<T>()) {
             if (value.index() == index) {
-                output = detail::write<ByteOrder>(detail::id_of<T, index>(), output);
-                output = detail::write<ByteOrder>(std::get<index>(value), output);
+                output = detail::write_to<ByteOrder>(detail::id_of<T, index>(), output);
+                output = detail::write_to<ByteOrder>(std::get<index>(value), output);
             }
         }
 
@@ -128,7 +127,7 @@ std::byte* write(const T& value, std::byte* output) {
         template for (constexpr std::meta::info field : detail::fields<T>()) {
             using FieldLengthType = [:detail::length_type_of<field>():];
 
-            output = detail::write<struct_byte_order, FieldLengthType>(value.[:field:], output);
+            output = detail::write_to<struct_byte_order, FieldLengthType>(value.[:field:], output);
             output = std::fill_n(output, detail::padding_size_of(field), std::byte{0});
         }
 

@@ -5,7 +5,7 @@ Annotations change how a struct is packed. They use the C++26 `[[=value]]` synta
 | Annotation | Goes on | Default |
 |---|---|---|
 | `bento::big_endian`, `bento::little_endian` | A struct | Little-endian |
-| `bento::length<T>` | A string, vector, set or map field | `std::uint32_t` |
+| `bento::length_type<T>` | A string, vector, set or map field | `std::uint32_t` |
 | `bento::padding_after<N>` | Any field | No padding |
 | `bento::id(value)` | A struct in a `std::variant`, see [messages](messages.md) | Position in the variant |
 
@@ -31,11 +31,11 @@ These annotations go on a struct. Putting one on a field is a compile error.
 
 ## Length size
 
-Strings, vectors, sets and maps start with their length, stored in 4 bytes. Use `bento::length` to choose another size:
+Strings, vectors, sets and maps start with their length, stored in 4 bytes. Use `bento::length_type` to choose another size:
 
 ```cpp
 struct Login {
-    [[=bento::length<std::uint8_t>]] std::string user;
+    [[=bento::length_type<std::uint8_t>]] std::string user;
     std::string bio;
 };
 ```
@@ -44,7 +44,7 @@ A value that is too long for its length is an error, and is never cut short.
 
 `T` can be any unsigned integer type.
 
-`bento::length` goes on a string, vector, set or map field. Putting it on anything else, including a struct, is a compile error.
+`bento::length_type` goes on a string, vector, set or map field. Putting it on anything else, including a struct, is a compile error.
 
 ## Padding
 
