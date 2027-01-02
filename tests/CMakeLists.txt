@@ -30,3 +30,6 @@ add_compile_error_test(variant_with_repeated_id "bento: two types in a variant h
 add_compile_error_test(variant_with_mixed_id_types "bento: ids in a variant must have the same type")
 add_compile_error_test(no_default_constructor "bento: Booking needs a default constructor")
 add_compile_error_test(pack_fixed_string "bento: this type has no fixed size")
+add_compile_error_test(length_on_number_unpack "bento: length_type<> only works on")
+add_compile_error_test(length_on_number_size "bento: length_type<> only works on")
+add_compile_error_test(too_many_implicit_ids "bento: variants with more than 256 alternatives")

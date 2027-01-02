@@ -64,7 +64,7 @@ consteval std::span<const std::meta::info> fields() {
     static_assert(std::meta::annotations_of_with_type(^^T, ^^padding).empty(),
                   "bento: padding_after<> goes on a field, not on a struct");
 
-    constexpr std::span<const std::meta::info> members = std::define_static_array(
+    static constexpr std::span<const std::meta::info> members = std::define_static_array(
         std::meta::nonstatic_data_members_of(^^T, std::meta::access_context::current()));
 
     static_assert(std::ranges::all_of(members, detail::has_no_byte_order),
@@ -74,6 +74,13 @@ consteval std::span<const std::meta::info> fields() {
     static_assert(detail::has_no_repeated_annotation(^^T) &&
                       std::ranges::all_of(members, detail::has_no_repeated_annotation),
                   "bento: the same kind of annotation is used twice");
+
+    template for (constexpr std::meta::info field : members) {
+        using FieldType = [:std::meta::type_of(field):];
+        static_assert(detail::is_length_prefixed_v<FieldType> ||
+                          std::meta::annotations_of_with_type(field, ^^length).empty(),
+                      "bento: length_type<> only works on strings, vectors, sets and maps");
+    }
 
     return members;
 }
@@ -97,12 +104,6 @@ consteval std::endian byte_order_of(std::endian parent_byte_order) {
 
 template<std::meta::info Field>
 consteval std::meta::info length_type_of() {
-    using FieldType = [:std::meta::type_of(Field):];
-
-    static_assert(detail::is_length_prefixed_v<FieldType> ||
-                      std::meta::annotations_of_with_type(Field, ^^length).empty(),
-                  "bento: length_type<> only works on strings, vectors, sets and maps");
-
     std::vector<std::meta::info> annotations =
         std::meta::annotations_of_with_type(Field, ^^length);
 
@@ -156,7 +157,10 @@ consteval bool is_valid_variant() {
                       std::ranges::none_of(types, detail::has_id),
                   "bento: give every type in a variant an id, or none of them");
 
-    if constexpr (std::ranges::all_of(types, detail::has_id)) {
+    if constexpr (std::ranges::none_of(types, detail::has_id)) {
+        static_assert(types.size() <= 256,
+                      "bento: variants with more than 256 alternatives need explicit IDs");
+    } else if constexpr (std::ranges::all_of(types, detail::has_id)) {
         static_assert(detail::has_uniform_id_type(types),
                       "bento: ids in a variant must have the same type");
         static_assert(detail::has_unique_ids(types),
