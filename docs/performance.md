@@ -21,6 +21,32 @@ Times are in nanoseconds, so lower is better. Lists have 1,000 elements unless s
 | `std::map` | 7,523 | 4,852 | 4,270 |
 | `std::set` | 7,490 | 3,555 | 3,531 |
 
+### What it replaces
+
+| Old code | Replaced by |
+|---|---|
+| The loop over elements in `write`, for arrays and for lists | `write_elements` |
+| The loop over elements in `wire_size(value)`, if they have a fixed size | One multiplication |
+| The loop over elements in `lengths_fit`, if they have a fixed size | Nothing, as the check is not needed |
+
+`can_copy_bytes` does not replace anything. It is a new check that `write_elements` uses.
+
+This is the old loop, which was in `write` twice:
+
+```cpp
+for (const auto& element : value) {
+    output = detail::write<ByteOrder>(element, output);
+}
+
+return output;
+```
+
+It is now one line in both places. The loop itself moved into `write_elements`, for elements that cannot be copied as they are:
+
+```cpp
+return detail::write_elements<ByteOrder>(value, output);
+```
+
 ### Functions
 
 **`can_copy_bytes`** (new, `detail/traits.hpp`) is true if the bytes of a type in memory are already its packed bytes. Numbers in the other byte order need swapping, and a `bool` must be checked when it is read, so neither can be copied as it is.
@@ -78,6 +104,59 @@ Every field of a struct was read on its own: check the remaining size, wrap the 
 | Vector of pairs | 6,494 | 1,351 | 495 |
 
 The values are still built in a temporary and then moved. Step 3 removes that.
+
+### What it replaces
+
+The old `read` had one branch each for `bool`, numbers and enums. All three are gone, and their work is split between checking and copying:
+
+| Old part of `read` | Replaced by |
+|---|---|
+| The size check for numbers, which ran once per field | One size check for the whole type, in `read` |
+| The check that a `bool` is 0 or 1 | `has_valid_bytes` |
+| The loop that looks for an enum value | `has_valid_bytes` |
+| `std::memcpy` and `swap_bytes` for numbers | `read_fixed` |
+
+`can_read_fixed` does not replace anything. It is a new check that decides if a type can be read this way.
+
+This is the old branch for numbers, which ran for every field:
+
+```cpp
+if (input.size() < sizeof(T)) {
+    return std::unexpected(error::input_too_small);
+}
+
+T number;
+std::memcpy(&number, input.data(), sizeof(T));
+input = input.subspan(sizeof(T));
+
+if constexpr (ByteOrder != std::endian::native) {
+    number = detail::swap_bytes(number);
+}
+
+return number;
+```
+
+This is the new branch, which runs once for the whole type:
+
+```cpp
+constexpr std::size_t size = bento::wire_size<T>();
+
+if (input.size() < size) {
+    return std::unexpected(error::input_too_small);
+}
+
+if (!detail::has_valid_bytes<ByteOrder, T>(input.data())) {
+    return std::unexpected(error::invalid_value);
+}
+
+std::expected<T, error> value(std::in_place);
+detail::read_fixed<ByteOrder>(input.data(), *value);
+input = input.subspan(size);
+
+return value;
+```
+
+The branches of `read` for arrays, pairs and structs are still there, for types without a fixed size.
 
 ### Functions
 
@@ -147,6 +226,43 @@ If the input for a fixed-size type is too short and also holds an invalid value,
 | Vector of strings | 13,555 | 5,128 | 5,844 |
 | Vector of variants | 11,602 | 2,704 | 5,529 |
 | `std::set` | 41,643 | 20,925 | 18,283 |
+
+### What it replaces
+
+Most branches of `read` moved into `read_to`. They do the same work, but fill a value that already exists instead of returning a new one.
+
+| Old part of `read` | Replaced by |
+|---|---|
+| The branches for fixed-size types, arrays, variants and structs | The same branches in `read_to` |
+| The branch for pairs | `read_to`. The old branch is only used for pairs that cannot be read in place |
+| The branch for strings | `read_elements` |
+| The loops for vectors and sets | `read_elements`, which calls `append_element` if it has to go one at a time |
+| The loop for maps | `append_element` |
+| The temporary value in `unpack_to`, for fixed-size types | `read_to`, straight into your object |
+
+`reserve_elements` and `can_read_in_place` do not replace anything. Before, no room was reserved, and every value was built in a temporary.
+
+This is the old code for a field of a struct:
+
+```cpp
+std::expected<FieldType, error> field_value =
+    detail::read<struct_byte_order, FieldType, FieldLengthType>(input);
+if (!field_value) {
+    return std::unexpected(field_value.error());
+}
+
+value.[:field:] = std::move(*field_value);
+```
+
+This is the new code, which has nothing to move:
+
+```cpp
+std::expected<void, error> result =
+    detail::read_to<struct_byte_order, FieldLengthType>(input, value.[:field:]);
+if (!result) {
+    return result;
+}
+```
 
 ### Functions
 
