@@ -5,6 +5,7 @@
 #include <bento/detail/defaults.hpp>
 #include <bento/detail/read_unchecked.hpp>
 #include <bento/detail/reflection.hpp>
+#include <bento/detail/size_checks.hpp>
 #include <bento/detail/traits.hpp>
 
 #include <algorithm>
@@ -23,15 +24,26 @@ namespace bento::detail {
 template<std::endian ByteOrder, typename T>
 std::expected<T, error> read(std::span<const std::byte>& input);
 
-template<std::endian ByteOrder, typename LengthType>
-std::expected<LengthType, error> read_length(std::span<const std::byte>& input) {
-    std::expected<LengthType, error> length = detail::read<ByteOrder, LengthType>(input);
-
-    if (length && *length > input.size()) {
-        return std::unexpected(error::input_too_small);
+template<std::endian ByteOrder, typename LengthType, typename Element>
+std::expected<std::size_t, error> read_length(std::span<const std::byte>& input) {
+    auto length = detail::read<ByteOrder, LengthType>(input);
+    if (!length) {
+        return std::unexpected(length.error());
     }
 
-    return length;
+    constexpr std::size_t width = detail::minimum_element_size<Element>();
+    if constexpr (width != 0) {
+        // Check before narrowing or multiplying the untrusted count.
+        if (*length > input.size() / width) {
+            return std::unexpected(error::input_too_small);
+        }
+    }
+
+    if (!detail::has_valid_element_count<Element>(*length)) {
+        return std::unexpected(error::length_too_large);
+    }
+
+    return static_cast<std::size_t>(*length);
 }
 
 template<typename T>
@@ -100,10 +112,6 @@ std::expected<void, error> read_elements(std::span<const std::byte>& input, Rang
         constexpr std::size_t element_size = bento::wire_size<ElementType>();
         std::size_t size = length * element_size;
 
-        if (input.size() < size) {
-            return std::unexpected(error::input_too_small);
-        }
-
         elements.resize(length);
 
         if constexpr (detail::can_copy_wire_bytes<ElementType, ByteOrder>()) {
@@ -162,7 +170,7 @@ std::expected<void, error> read_to(std::span<const std::byte>& input, T& value) 
 
         return {};
     } else if constexpr (detail::is_length_prefixed_v<T>) {
-        std::expected<LengthType, error> length = detail::read_length<ByteOrder, LengthType>(input);
+        auto length = detail::read_length<ByteOrder, LengthType, typename T::value_type>(input);
         if (!length) {
             return std::unexpected(length.error());
         }

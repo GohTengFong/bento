@@ -14,15 +14,33 @@
 #include <utility>
 #include <vector>
 
-namespace bento {
+namespace bento::detail {
 
 template<typename T>
-[[nodiscard]] std::expected<std::vector<std::byte>, error> pack(const T& value) {
+std::expected<std::size_t, error> packing_size(const T& value) {
     if (!detail::has_valid_lengths(value)) {
         return std::unexpected(error::length_too_large);
     }
 
-    std::vector<std::byte> output(bento::wire_size(value));
+    try {
+        return bento::wire_size(value);
+    } catch (const detail::wire_size_overflow&) {
+        return std::unexpected(error::length_too_large);
+    }
+}
+
+}
+
+namespace bento {
+
+template<typename T>
+[[nodiscard]] std::expected<std::vector<std::byte>, error> pack(const T& value) {
+    auto size = detail::packing_size(value);
+    if (!size) {
+        return std::unexpected(size.error());
+    }
+
+    std::vector<std::byte> output(*size);
     detail::write_to<detail::default_byte_order>(value, output.data());
 
     return output;
@@ -39,13 +57,12 @@ template<typename T>
 template<typename T>
 [[nodiscard]] std::expected<std::size_t, error> pack_to(const T& value,
                                                         std::span<std::byte> output) {
-    if (!detail::has_valid_lengths(value)) {
-        return std::unexpected(error::length_too_large);
+    auto size = detail::packing_size(value);
+    if (!size) {
+        return std::unexpected(size.error());
     }
 
-    std::size_t size = bento::wire_size(value);
-
-    if (output.size() < size) {
+    if (output.size() < *size) {
         return std::unexpected(error::output_too_small);
     }
 

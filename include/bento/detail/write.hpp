@@ -1,9 +1,11 @@
 #pragma once
 
 #include <bento/types.hpp>
+#include <bento/wire_size.hpp>
 #include <bento/detail/defaults.hpp>
 #include <bento/detail/fixed_size.hpp>
 #include <bento/detail/reflection.hpp>
+#include <bento/detail/size_checks.hpp>
 #include <bento/detail/swap_bytes.hpp>
 #include <bento/detail/traits.hpp>
 
@@ -27,11 +29,13 @@ bool has_valid_lengths(const T& value) {
     } else if constexpr (detail::has_fixed_wire_size<T>()) {
         return true;
     } else if constexpr (detail::is_length_prefixed_v<T>) {
-        if (!std::in_range<LengthType>(value.size())) {
+        using Element = std::ranges::range_value_t<T>;
+        if (!std::in_range<LengthType>(value.size()) ||
+            !detail::has_valid_element_count<Element>(value.size())) {
             return false;
         }
 
-        if constexpr (!detail::has_fixed_wire_size<std::ranges::range_value_t<T>>()) {
+        if constexpr (!detail::has_fixed_wire_size<Element>()) {
             for (const auto& element : value) {
                 if (!detail::has_valid_lengths(element)) {
                     return false;

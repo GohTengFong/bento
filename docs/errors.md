@@ -18,7 +18,11 @@ if (!user) {
 | `input_too_small` | The input ended before the value was complete |
 | `output_too_small` | The buffer passed to `pack_to` is too small |
 | `invalid_value` | A `bool` was not 0 or 1, an enum value does not exist, a variant ID is not in the list, or a recipe rejected the data |
-| `length_too_large` | A string, vector, set or map is too long for its length size |
+| `length_too_large` | The count exceeds its prefix or the zero-byte element limit, or the packed size overflows |
+
+For containers whose elements take zero bytes on the wire, packing and unpacking accept at most 65,536 elements per container. The remaining input cannot bound these counts.
+
+If a size exceeds `std::size_t`, `wire_size(value)` throws `std::overflow_error`. The fixed-size overload rejects overflow at compile time.
 
 ## When compiling
 
