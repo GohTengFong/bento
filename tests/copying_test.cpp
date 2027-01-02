@@ -7,8 +7,10 @@
 #include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <map>
 #include <set>
+#include <utility>
 #include <vector>
 
 struct Sample {
@@ -36,6 +38,11 @@ static_assert(bento::detail::can_copy_bytes<std::uint32_t, std::endian::little>(
 static_assert(!bento::detail::can_copy_bytes<bool, std::endian::native>());
 static_assert(!bento::detail::can_copy_bytes<Side, std::endian::native>());
 
+static_assert(bento::detail::can_read_fixed<Sample>());
+static_assert(bento::detail::can_read_fixed<std::pair<std::uint8_t, bool>>());
+static_assert(!bento::detail::can_read_fixed<std::pair<const std::uint8_t, bool>>());
+static_assert(!bento::detail::can_read_fixed<BigLists>());
+
 void test_lists() {
     check_layout(std::vector<std::uint16_t>{1, 2}, make_bytes(2, 0, 0, 0, 1, 0, 2, 0), "numbers");
     check_layout(std::vector<std::byte>{std::byte{7}, std::byte{255}},
@@ -56,8 +63,38 @@ void test_lists() {
                             0, 6, 0, 7), "BigLists");
 }
 
+void test_pairs() {
+    using Pair = std::pair<std::uint8_t, bool>;
+
+    check_layout(std::vector<Pair>{{1, true}, {2, false}}, make_bytes(2, 0, 0, 0, 1, 1, 2, 0),
+                 "vector of pairs");
+    check_error<std::vector<Pair>>(make_bytes(1, 0, 0, 0, 1, 2), bento::error::invalid_value,
+                                   "invalid bool in a pair");
+}
+
+void test_errors() {
+    check_error<std::vector<std::uint16_t>>(make_bytes(2, 0, 0, 0, 1, 0, 2),
+                                            bento::error::input_too_small, "half a number");
+    check_error<std::vector<std::uint64_t>>(make_bytes(4, 0, 0, 0, 1, 2, 3, 4),
+                                            bento::error::input_too_small, "length too long");
+    check_error<std::vector<bool>>(make_bytes(2, 0, 0, 0, 1, 2), bento::error::invalid_value,
+                                   "invalid bool");
+    check_error<std::vector<Sample>>(make_bytes(2, 0, 0, 0, 1, 0, 0, 1, 1, 2, 1, 0, 0, 1, 1, 9),
+                                     bento::error::invalid_value, "invalid enum in a struct");
+    check_error<Sample>(make_bytes(1, 0, 0, 7), bento::error::input_too_small,
+                        "too short with an invalid bool");
+
+    const Sample original{1, true, {Side::buy, Side::sell}};
+    Sample sample = original;
+    check(bento::unpack_to(make_bytes(5, 0, 0, 0, 1, 9), sample) ==
+              std::unexpected(bento::error::invalid_value), "unpack_to: invalid enum");
+    check(sample == original, "unpack_to: value is unchanged");
+}
+
 int main() {
     test_lists();
+    test_pairs();
+    test_errors();
 
     return report();
 }
