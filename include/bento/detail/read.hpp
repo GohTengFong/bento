@@ -3,7 +3,7 @@
 #include <bento/types.hpp>
 #include <bento/wire_size.hpp>
 #include <bento/detail/defaults.hpp>
-#include <bento/detail/read_fixed.hpp>
+#include <bento/detail/read_unchecked.hpp>
 #include <bento/detail/reflection.hpp>
 #include <bento/detail/traits.hpp>
 
@@ -96,7 +96,7 @@ std::expected<void, error> read_elements(std::span<const std::byte>& input, Rang
         elements.assign(reinterpret_cast<const char*>(input.data()), length);
         input = input.subspan(length);
     } else if constexpr (std::ranges::contiguous_range<Range> &&
-                         detail::can_read_fixed<ElementType>()) {
+                         detail::can_read_unchecked<ElementType>()) {
         constexpr std::size_t element_size = bento::wire_size<ElementType>();
         std::size_t size = length * element_size;
 
@@ -116,7 +116,7 @@ std::expected<void, error> read_elements(std::span<const std::byte>& input, Rang
                     return std::unexpected(error::invalid_value);
                 }
 
-                detail::read_fixed<ByteOrder>(input.data(), element);
+                detail::read_unchecked<ByteOrder>(input.data(), element);
                 input = input.subspan(element_size);
             }
         }
@@ -137,7 +137,7 @@ std::expected<void, error> read_elements(std::span<const std::byte>& input, Rang
 
 template<std::endian ByteOrder, typename LengthType, typename T>
 std::expected<void, error> read_to(std::span<const std::byte>& input, T& value) {
-    if constexpr (detail::can_read_fixed<T>()) {
+    if constexpr (detail::can_read_unchecked<T>()) {
         constexpr std::size_t size = bento::wire_size<T>();
 
         if (input.size() < size) {
@@ -148,7 +148,7 @@ std::expected<void, error> read_to(std::span<const std::byte>& input, T& value) 
             return std::unexpected(error::invalid_value);
         }
 
-        detail::read_fixed<ByteOrder>(input.data(), value);
+        detail::read_unchecked<ByteOrder>(input.data(), value);
         input = input.subspan(size);
 
         return {};

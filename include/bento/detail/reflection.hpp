@@ -17,7 +17,7 @@
 
 namespace bento::detail {
 
-consteval bool is_id(std::meta::info annotation) {
+consteval bool is_id_annotation(std::meta::info annotation) {
     std::meta::info type = std::meta::remove_cv(std::meta::type_of(annotation));
 
     return std::meta::has_template_arguments(type) && std::meta::template_of(type) == ^^id;
@@ -25,7 +25,7 @@ consteval bool is_id(std::meta::info annotation) {
 
 consteval std::meta::info id_annotation_of(std::meta::info type) {
     for (std::meta::info annotation : std::meta::annotations_of(std::meta::dealias(type))) {
-        if (detail::is_id(annotation)) {
+        if (detail::is_id_annotation(annotation)) {
             return std::meta::constant_of(annotation);
         }
     }
@@ -39,7 +39,7 @@ consteval bool has_id(std::meta::info type) {
 }
 
 consteval bool has_no_id(std::meta::info field) {
-    return std::ranges::none_of(std::meta::annotations_of(field), detail::is_id);
+    return std::ranges::none_of(std::meta::annotations_of(field), detail::is_id_annotation);
 }
 
 consteval bool has_no_byte_order(std::meta::info field) {
@@ -50,7 +50,7 @@ consteval bool has_no_repeated_annotation(std::meta::info item) {
     return std::meta::annotations_of_with_type(item, ^^byte_order).size() <= 1 &&
            std::meta::annotations_of_with_type(item, ^^length_prefix).size() <= 1 &&
            std::meta::annotations_of_with_type(item, ^^padding).size() <= 1 &&
-           std::ranges::count_if(std::meta::annotations_of(item), detail::is_id) <= 1;
+           std::ranges::count_if(std::meta::annotations_of(item), detail::is_id_annotation) <= 1;
 }
 
 template<typename T>

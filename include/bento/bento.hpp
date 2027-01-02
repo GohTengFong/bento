@@ -63,7 +63,7 @@ template<typename T>
                                                           T& value) {
     std::size_t input_size = input.size();
 
-    if constexpr (detail::can_read_fixed<T>()) {
+    if constexpr (detail::can_read_unchecked<T>()) {
         std::expected<void, error> result =
             detail::read_to<detail::default_byte_order>(input, value);
         if (!result) {

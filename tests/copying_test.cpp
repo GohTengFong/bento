@@ -74,10 +74,10 @@ static_assert(bento::detail::can_copy_bytes<std::uint32_t, std::endian::little>(
 static_assert(!bento::detail::can_copy_bytes<bool, std::endian::native>());
 static_assert(!bento::detail::can_copy_bytes<Side, std::endian::native>());
 
-static_assert(bento::detail::can_read_fixed<Sample>());
-static_assert(bento::detail::can_read_fixed<std::pair<std::uint8_t, bool>>());
-static_assert(!bento::detail::can_read_fixed<std::pair<const std::uint8_t, bool>>());
-static_assert(!bento::detail::can_read_fixed<BigLists>());
+static_assert(bento::detail::can_read_unchecked<Sample>());
+static_assert(bento::detail::can_read_unchecked<std::pair<std::uint8_t, bool>>());
+static_assert(!bento::detail::can_read_unchecked<std::pair<const std::uint8_t, bool>>());
+static_assert(!bento::detail::can_read_unchecked<BigLists>());
 static_assert(bento::detail::can_read_in_place<BigLists>());
 static_assert(!bento::detail::can_read_in_place<Ticket>());
 
