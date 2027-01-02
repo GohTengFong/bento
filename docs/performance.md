@@ -62,3 +62,70 @@ std::byte* write_elements(const Range& elements, std::byte* output) {
 | `write` | Uses `write_elements` for arrays, strings, vectors, sets and maps |
 | `lengths_fit` | Skips the elements of a list if they have a fixed size |
 | `wire_size(value)` | Multiplies the size of one element by their number if they have a fixed size |
+
+## Step 2: check fixed-size types once
+
+### Problem
+
+Every field of a struct was read on its own: check the remaining size, wrap the value in a `std::expected`, check for an error, move the value into the struct. The size of a fixed-size struct is known when compiling, so one check is enough.
+
+### Before and after
+
+| Unpack | Before | After | By hand |
+|---|---|---|---|
+| Struct with 3 fields | 13.4 | 7.1 | 0.5 |
+| Vector of structs | 10,863 | 5,504 | 752 |
+| Vector of pairs | 6,494 | 1,351 | 495 |
+
+The values are still built in a temporary and then moved. Step 3 removes that.
+
+### Functions
+
+All three are new, in `detail/read_fixed.hpp`. Each one goes through numbers, enums, arrays, pairs and structs in the same way, so only the struct part is shown where a function is long.
+
+**`can_read_fixed`** is true for types that always have the same packed size: numbers, enums, and the arrays, pairs and structs made from them. Classes with a recipe are left out, because their `from_data` function can reject the data.
+
+**`has_valid_bytes`** checks every `bool` and enum, without changing anything. Checking before reading means that a failed `unpack_to` leaves your object unchanged.
+
+```cpp
+template<std::endian ByteOrder, typename T>
+bool has_valid_bytes(const std::byte* input) {
+    ...
+
+    template for (constexpr std::meta::info field : detail::fields<T>()) {
+        using FieldType = [:std::meta::type_of(field):];
+
+        if (!detail::has_valid_bytes<struct_byte_order, FieldType>(input)) {
+            return false;
+        }
+
+        input += bento::wire_size<FieldType>() + detail::padding_size_of(field);
+    }
+
+    return true;
+}
+```
+
+**`read_fixed`** copies the bytes into the value, with no checks.
+
+```cpp
+template<std::endian ByteOrder, typename T>
+void read_fixed(const std::byte* input, T& value) {
+    ...
+
+    template for (constexpr std::meta::info field : detail::fields<T>()) {
+        using FieldType = [:std::meta::type_of(field):];
+
+        detail::read_fixed<struct_byte_order>(input, value.[:field:]);
+        input += bento::wire_size<FieldType>() + detail::padding_size_of(field);
+    }
+}
+```
+
+| Changed function | Change |
+|---|---|
+| `read` | Uses the three functions above for fixed-size types, in place of its own branches for numbers, `bool` and enums |
+
+### One result is different
+
+If the input for a fixed-size type is too short and also holds an invalid value, the error is now always `input_too_small`. Before, it was whichever came first.

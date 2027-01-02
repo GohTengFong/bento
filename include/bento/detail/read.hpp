@@ -1,15 +1,14 @@
 #pragma once
 
 #include <bento/types.hpp>
+#include <bento/wire_size.hpp>
 #include <bento/detail/defaults.hpp>
+#include <bento/detail/read_fixed.hpp>
 #include <bento/detail/reflection.hpp>
-#include <bento/detail/swap_bytes.hpp>
 #include <bento/detail/traits.hpp>
 
 #include <bit>
 #include <cstddef>
-#include <cstdint>
-#include <cstring>
 #include <expected>
 #include <meta>
 #include <span>
@@ -47,50 +46,22 @@ std::expected<T, error> read(std::span<const std::byte>& input) {
         }
 
         return recipe<T>::from_data(*data);
-    } else if constexpr (std::is_same_v<T, bool>) {
-        std::expected<std::uint8_t, error> number = detail::read<ByteOrder, std::uint8_t>(input);
-        if (!number) {
-            return std::unexpected(number.error());
-        }
+    } else if constexpr (detail::can_read_fixed<T>()) {
+        constexpr std::size_t size = bento::wire_size<T>();
 
-        if (*number > 1) {
-            return std::unexpected(error::invalid_value);
-        }
-
-        return *number == 1;
-    } else if constexpr (std::is_arithmetic_v<T>) {
-        if (input.size() < sizeof(T)) {
+        if (input.size() < size) {
             return std::unexpected(error::input_too_small);
         }
 
-        T number;
-        std::memcpy(&number, input.data(), sizeof(T));
-        input = input.subspan(sizeof(T));
-
-        if constexpr (ByteOrder != std::endian::native) {
-            number = detail::swap_bytes(number);
-        }
-
-        return number;
-    } else if constexpr (std::is_enum_v<T>) {
-        using IntegerType = detail::enum_integer_t<T>;
-
-        std::expected<IntegerType, error> number = detail::read<ByteOrder, IntegerType>(input);
-        if (!number) {
-            return std::unexpected(number.error());
-        }
-
-        if constexpr (detail::enumerators<T>().empty()) {
-            return static_cast<T>(*number);
-        } else {
-            template for (constexpr std::meta::info enumerator : detail::enumerators<T>()) {
-                if (*number == static_cast<IntegerType>([:enumerator:])) {
-                    return [:enumerator:];
-                }
-            }
-
+        if (!detail::has_valid_bytes<ByteOrder, T>(input.data())) {
             return std::unexpected(error::invalid_value);
         }
+
+        std::expected<T, error> value(std::in_place);
+        detail::read_fixed<ByteOrder>(input.data(), *value);
+        input = input.subspan(size);
+
+        return value;
     } else if constexpr (detail::is_std_string_v<T>) {
         std::expected<LengthType, error> length = detail::read_length<ByteOrder, LengthType>(input);
         if (!length) {
