@@ -3,6 +3,7 @@
 #include <bento/types.hpp>
 
 #include <array>
+#include <bit>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
@@ -67,6 +68,16 @@ inline constexpr bool is_std_variant_v = false;
 
 template<typename... Types>
 inline constexpr bool is_std_variant_v<std::variant<Types...>> = true;
+
+template<typename T, std::endian ByteOrder>
+consteval bool can_copy_bytes() {
+    if constexpr (std::is_same_v<T, std::byte>) {
+        return true;
+    } else {
+        return std::is_arithmetic_v<T> && !std::is_same_v<T, bool> &&
+               (sizeof(T) == 1 || ByteOrder == std::endian::native);
+    }
+}
 
 template<typename T>
 inline constexpr bool has_recipe_v = requires { sizeof(recipe<T>); };
