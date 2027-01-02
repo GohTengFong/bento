@@ -21,6 +21,32 @@ Times are in nanoseconds, so lower is better. Lists have 1,000 elements unless s
 | `std::map` | 7,523 | 4,852 | 4,270 |
 | `std::set` | 7,490 | 3,555 | 3,531 |
 
+### What it replaces
+
+| Old code | Replaced by |
+|---|---|
+| The loop over elements in `write`, for arrays and for lists | `write_elements` |
+| The loop over elements in `wire_size(value)`, if they have a fixed size | One multiplication |
+| The loop over elements in `lengths_fit`, if they have a fixed size | Nothing, as the check is not needed |
+
+`can_copy_bytes` does not replace anything. It is a new check that `write_elements` uses.
+
+This is the old loop, which was in `write` twice:
+
+```cpp
+for (const auto& element : value) {
+    output = detail::write<ByteOrder>(element, output);
+}
+
+return output;
+```
+
+It is now one line in both places. The loop itself moved into `write_elements`, for elements that cannot be copied as they are:
+
+```cpp
+return detail::write_elements<ByteOrder>(value, output);
+```
+
 ### Functions
 
 **`can_copy_bytes`** (new, `detail/traits.hpp`) is true if the bytes of a type in memory are already its packed bytes. Numbers in the other byte order need swapping, and a `bool` must be checked when it is read, so neither can be copied as it is.
@@ -79,13 +105,91 @@ Every field of a struct was read on its own: check the remaining size, wrap the 
 
 The values are still built in a temporary and then moved. Step 3 removes that.
 
+### What it replaces
+
+The old `read` had one branch each for `bool`, numbers and enums. All three are gone, and their work is split between checking and copying:
+
+| Old part of `read` | Replaced by |
+|---|---|
+| The size check for numbers, which ran once per field | One size check for the whole type, in `read` |
+| The check that a `bool` is 0 or 1 | `has_valid_bytes` |
+| The loop that looks for an enum value | `has_valid_bytes` |
+| `std::memcpy` and `swap_bytes` for numbers | `read_unchecked` |
+
+`can_read_unchecked` does not replace anything. It is a new check that decides if a type can be read this way.
+
+This is the old branch for numbers, which ran for every field:
+
+```cpp
+if (input.size() < sizeof(T)) {
+    return std::unexpected(error::input_too_small);
+}
+
+T number;
+std::memcpy(&number, input.data(), sizeof(T));
+input = input.subspan(sizeof(T));
+
+if constexpr (ByteOrder != std::endian::native) {
+    number = detail::swap_bytes(number);
+}
+
+return number;
+```
+
+This is the new branch, which runs once for the whole type:
+
+```cpp
+constexpr std::size_t size = bento::wire_size<T>();
+
+if (input.size() < size) {
+    return std::unexpected(error::input_too_small);
+}
+
+if (!detail::has_valid_bytes<ByteOrder, T>(input.data())) {
+    return std::unexpected(error::invalid_value);
+}
+
+std::expected<T, error> value(std::in_place);
+detail::read_unchecked<ByteOrder>(input.data(), *value);
+input = input.subspan(size);
+
+return value;
+```
+
+The branches of `read` for arrays, pairs and structs are still there, for types without a fixed size.
+
 ### Functions
 
-All three are new, in `detail/read_fixed.hpp`. Each one goes through numbers, enums, arrays, pairs and structs in the same way, so only the struct part is shown where a function is long.
+All three are new, in `detail/read_unchecked.hpp`. They work as a team. Take this struct and the 7 bytes that arrive for it:
 
-**`can_read_fixed`** is true for types that always have the same packed size: numbers, enums, and the arrays, pairs and structs made from them. Classes with a recipe are left out, because their `from_data` function can reject the data.
+```cpp
+struct User {
+    std::uint32_t id;
+    bool active;
+    std::uint16_t age;
+};
+```
 
-**`has_valid_bytes`** checks every `bool` and enum, without changing anything. Checking before reading means that a failed `unpack_to` leaves your object unchanged.
+```
+05 00 00 00 | 01     | 1E 00
+id = 5      | active | age = 30
+```
+
+| Function | Question | For `User` |
+|---|---|---|
+| `can_read_unchecked` | Can this type be copied in without checking each field? | Yes, it only holds numbers and a `bool` |
+| `has_valid_bytes` | Are these bytes allowed? | Yes, `active` is 0 or 1 |
+| `read_unchecked` | None, it copies the bytes | `id = 5`, `active = true`, `age = 30` |
+
+Each one goes through numbers, enums, arrays, pairs and structs in the same way, so only the struct part is shown where a function is long.
+
+**`can_read_unchecked`** only looks at the type, so it is answered when compiling. It is true for numbers, enums, and the arrays, pairs and structs made from them.
+
+It is not the same as `is_fixed_size`. A class with a recipe can have a fixed size, but its `from_data` function can still reject the data, so it cannot simply be copied in.
+
+**`has_valid_bytes`** checks the bytes without changing anything. Only two kinds of type can be invalid: a `bool` that is not 0 or 1, and an enum with a value that does not exist. Numbers accept any bytes.
+
+Checking before reading means that a failed `unpack_to` leaves your object unchanged.
 
 ```cpp
 template<std::endian ByteOrder, typename T>
@@ -106,17 +210,17 @@ bool has_valid_bytes(const std::byte* input) {
 }
 ```
 
-**`read_fixed`** copies the bytes into the value, with no checks.
+**`read_unchecked`** copies the bytes into the value. It does not check anything, so the size and the bytes must be checked first.
 
 ```cpp
 template<std::endian ByteOrder, typename T>
-void read_fixed(const std::byte* input, T& value) {
+void read_unchecked(const std::byte* input, T& value) {
     ...
 
     template for (constexpr std::meta::info field : detail::fields<T>()) {
         using FieldType = [:std::meta::type_of(field):];
 
-        detail::read_fixed<struct_byte_order>(input, value.[:field:]);
+        detail::read_unchecked<struct_byte_order>(input, value.[:field:]);
         input += bento::wire_size<FieldType>() + detail::padding_size_of(field);
     }
 }
@@ -147,6 +251,43 @@ If the input for a fixed-size type is too short and also holds an invalid value,
 | Vector of strings | 13,555 | 5,128 | 5,844 |
 | Vector of variants | 11,602 | 2,704 | 5,529 |
 | `std::set` | 41,643 | 20,925 | 18,283 |
+
+### What it replaces
+
+Most branches of `read` moved into `read_to`. They do the same work, but fill a value that already exists instead of returning a new one.
+
+| Old part of `read` | Replaced by |
+|---|---|
+| The branches for fixed-size types, arrays, variants and structs | The same branches in `read_to` |
+| The branch for pairs | `read_to`. The old branch is only used for pairs that cannot be read in place |
+| The branch for strings | `read_elements` |
+| The loops for vectors and sets | `read_elements`, which calls `append_element` if it has to go one at a time |
+| The loop for maps | `append_element` |
+| The temporary value in `unpack_to`, for fixed-size types | `read_to`, straight into your object |
+
+`reserve_elements` and `can_read_in_place` do not replace anything. Before, no room was reserved, and every value was built in a temporary.
+
+This is the old code for a field of a struct:
+
+```cpp
+std::expected<FieldType, error> field_value =
+    detail::read<struct_byte_order, FieldType, FieldLengthType>(input);
+if (!field_value) {
+    return std::unexpected(field_value.error());
+}
+
+value.[:field:] = std::move(*field_value);
+```
+
+This is the new code, which has nothing to move:
+
+```cpp
+std::expected<void, error> result =
+    detail::read_to<struct_byte_order, FieldLengthType>(input, value.[:field:]);
+if (!result) {
+    return result;
+}
+```
 
 ### Functions
 
@@ -187,7 +328,7 @@ std::expected<void, error> read_elements(std::span<const std::byte>& input, Rang
         elements.assign(reinterpret_cast<const char*>(input.data()), length);
         input = input.subspan(length);
     } else if constexpr (std::ranges::contiguous_range<Range> &&
-                         detail::can_read_fixed<ElementType>()) {
+                         detail::can_read_unchecked<ElementType>()) {
         constexpr std::size_t element_size = bento::wire_size<ElementType>();
         std::size_t size = length * element_size;
 
@@ -207,7 +348,7 @@ std::expected<void, error> read_elements(std::span<const std::byte>& input, Rang
                     return std::unexpected(error::invalid_value);
                 }
 
-                detail::read_fixed<ByteOrder>(input.data(), element);
+                detail::read_unchecked<ByteOrder>(input.data(), element);
                 input = input.subspan(element_size);
             }
         }
@@ -297,10 +438,26 @@ consteval bool can_read_in_place() {
 ### How they fit together
 
 ```
-unpack -> read -> read_to -> fixed size:  has_valid_bytes, then read_fixed
+unpack -> read -> read_to -> fixed size:  has_valid_bytes, then read_unchecked
                           -> list:        read_elements, then append_element
                           -> struct:      read_to for each field
 ```
+
+## Read the code in this order
+
+Packing:
+
+1. `pack` in `bento.hpp` checks the lengths, finds the size and then writes.
+2. `write` in `detail/write.hpp` has one branch for each kind of type.
+3. `write_elements` and `can_copy_bytes` copy a whole list at once.
+
+Unpacking:
+
+1. `unpack` and `unpack_to` in `bento.hpp` are the starting points.
+2. `read` in `detail/read.hpp` creates an empty value and calls `read_to`.
+3. `read_to` has one branch for each kind of type, like `write`.
+4. `can_read_unchecked`, `has_valid_bytes` and `read_unchecked` handle the first branch of `read_to`.
+5. `read_elements` and `append_element` handle lists.
 
 ## All steps together
 

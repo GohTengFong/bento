@@ -17,7 +17,7 @@
 namespace bento::detail {
 
 template<typename T>
-consteval bool can_read_fixed() {
+consteval bool can_read_unchecked() {
     if constexpr (detail::has_recipe_v<T>) {
         return false;
     } else if constexpr (std::is_arithmetic_v<T> || std::is_enum_v<T>) {
@@ -25,19 +25,19 @@ consteval bool can_read_fixed() {
     } else if constexpr (!detail::is_fixed_size<T>()) {
         return false;
     } else if constexpr (detail::is_std_array_v<T>) {
-        return detail::can_read_fixed<typename T::value_type>();
+        return detail::can_read_unchecked<typename T::value_type>();
     } else if constexpr (detail::is_std_pair_v<T>) {
         if constexpr (std::is_const_v<typename T::first_type>) {
             return false;
         } else {
-            return detail::can_read_fixed<typename T::first_type>() &&
-                   detail::can_read_fixed<typename T::second_type>();
+            return detail::can_read_unchecked<typename T::first_type>() &&
+                   detail::can_read_unchecked<typename T::second_type>();
         }
     } else {
         template for (constexpr std::meta::info field : detail::fields<T>()) {
             using FieldType = [:std::meta::type_of(field):];
 
-            if (!detail::can_read_fixed<FieldType>()) {
+            if (!detail::can_read_unchecked<FieldType>()) {
                 return false;
             }
         }
@@ -47,7 +47,7 @@ consteval bool can_read_fixed() {
 }
 
 template<std::endian ByteOrder, typename T>
-void read_fixed(const std::byte* input, T& value) {
+void read_unchecked(const std::byte* input, T& value) {
     if constexpr (std::is_arithmetic_v<T>) {
         std::memcpy(&value, input, sizeof(T));
 
@@ -56,24 +56,24 @@ void read_fixed(const std::byte* input, T& value) {
         }
     } else if constexpr (std::is_enum_v<T>) {
         detail::enum_integer_t<T> number;
-        detail::read_fixed<ByteOrder>(input, number);
+        detail::read_unchecked<ByteOrder>(input, number);
         value = static_cast<T>(number);
     } else if constexpr (detail::is_std_array_v<T>) {
         for (auto& element : value) {
-            detail::read_fixed<ByteOrder>(input, element);
+            detail::read_unchecked<ByteOrder>(input, element);
             input += bento::wire_size<typename T::value_type>();
         }
     } else if constexpr (detail::is_std_pair_v<T>) {
-        detail::read_fixed<ByteOrder>(input, value.first);
-        detail::read_fixed<ByteOrder>(input + bento::wire_size<typename T::first_type>(),
-                                      value.second);
+        detail::read_unchecked<ByteOrder>(input, value.first);
+        detail::read_unchecked<ByteOrder>(input + bento::wire_size<typename T::first_type>(),
+                                          value.second);
     } else {
         constexpr std::endian struct_byte_order = detail::byte_order_of<T>(ByteOrder);
 
         template for (constexpr std::meta::info field : detail::fields<T>()) {
             using FieldType = [:std::meta::type_of(field):];
 
-            detail::read_fixed<struct_byte_order>(input, value.[:field:]);
+            detail::read_unchecked<struct_byte_order>(input, value.[:field:]);
             input += bento::wire_size<FieldType>() + detail::padding_size_of(field);
         }
     }
@@ -92,7 +92,7 @@ bool has_valid_bytes(const std::byte* input) {
             using IntegerType = detail::enum_integer_t<T>;
 
             IntegerType number;
-            detail::read_fixed<ByteOrder>(input, number);
+            detail::read_unchecked<ByteOrder>(input, number);
 
             template for (constexpr std::meta::info enumerator : detail::enumerators<T>()) {
                 if (number == static_cast<IntegerType>([:enumerator:])) {
