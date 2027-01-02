@@ -35,4 +35,5 @@ if (!user) {
 | `two types in a variant have the same id` | Change one of the IDs |
 | `ids in a variant must have the same type` | Use the same enum, or the same number type, for all of them |
 | `the same kind of annotation is used twice` | Keep only one of them |
+| `this type needs a default constructor` | Add one to your class, see [custom classes](custom-classes.md) |
 | `this type has no fixed size, use wire_size(value) instead` | Call `bento::wire_size(value)` with an object |
