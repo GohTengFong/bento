@@ -12,7 +12,7 @@ target_compile_options(bento INTERFACE -std=c++26 -freflection)
 
 enable_testing()
 
-foreach(name numbers structs enums arrays strings vectors pairs maps sets lengths padding recipe buffers)
+foreach(name numbers structs enums arrays strings vectors pairs maps sets variants lengths padding recipe buffers)
     add_executable(${name}_test tests/${name}_test.cpp)
     target_link_libraries(${name}_test PRIVATE bento)
     target_compile_options(${name}_test PRIVATE -Wall -Wextra)
@@ -37,3 +37,8 @@ add_compile_error_test(padding_on_struct "bento: padding_after<> goes on a field
 add_compile_error_test(repeated_byte_order "bento: the same kind of annotation is used twice")
 add_compile_error_test(repeated_length "bento: the same kind of annotation is used twice")
 add_compile_error_test(repeated_padding "bento: the same kind of annotation is used twice")
+add_compile_error_test(repeated_id "bento: the same kind of annotation is used twice")
+add_compile_error_test(id_on_field "bento: id goes on a struct")
+add_compile_error_test(variant_with_missing_id "bento: give every type in a variant an id")
+add_compile_error_test(variant_with_repeated_id "bento: two types in a variant have the same id")
+add_compile_error_test(variant_with_mixed_id_types "bento: ids in a variant must have the same type")

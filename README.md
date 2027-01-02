@@ -43,7 +43,8 @@ bento adds the compiler flags it needs.
 ## Documentation
 
 - [Basic usage](docs/basic-usage.md): packing, unpacking and supported types
-- [Annotations](docs/annotations.md): byte order and length size
+- [Annotations](docs/annotations.md): byte order, length size and padding
+- [Handle several message types](docs/messages.md): detect which message arrived and unpack it
 - [Use your own classes](docs/custom-classes.md): write a recipe for a class
 - [Errors](docs/errors.md): what each error means
 
@@ -57,7 +58,6 @@ ctest --test-dir build --output-on-failure
 
 ## Roadmap
 
-- `std::variant` (automatically detect message types and then unpack into it)
 - More ways to read: lazy reading and no-copy reading
 - Performance work
 - Benchmarking

@@ -16,7 +16,7 @@ consteval bool is_fixed_size() {
         return detail::is_fixed_size<detail::recipe_data_t<T>>();
     } else if constexpr (std::is_arithmetic_v<T> || std::is_enum_v<T>) {
         return true;
-    } else if constexpr (detail::has_length_v<T>) {
+    } else if constexpr (detail::has_length_v<T> || detail::is_std_variant_v<T>) {
         return false;
     } else if constexpr (detail::is_std_array_v<T>) {
         return detail::is_fixed_size<typename T::value_type>();

@@ -7,6 +7,7 @@ Annotations change how a struct is packed. They use the C++26 `[[=value]]` synta
 | `bento::big_endian`, `bento::little_endian` | A struct | Little-endian |
 | `bento::length<T>` | A string, vector, set or map field | `std::uint32_t` |
 | `bento::padding_after<N>` | Any field | No padding |
+| `bento::id(value)` | A struct in a `std::variant`, see [messages](messages.md) | Position in the variant |
 
 A field can have several annotations, separated by commas. Using the same kind twice is a compile error.
 

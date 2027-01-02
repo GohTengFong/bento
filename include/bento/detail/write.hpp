@@ -14,6 +14,7 @@
 #include <meta>
 #include <type_traits>
 #include <utility>
+#include <variant>
 
 namespace bento::detail {
 
@@ -47,6 +48,8 @@ bool lengths_fit(const T& value) {
         return true;
     } else if constexpr (detail::is_std_pair_v<T>) {
         return detail::lengths_fit(value.first) && detail::lengths_fit(value.second);
+    } else if constexpr (detail::is_std_variant_v<T>) {
+        return std::visit([](const auto& message) { return detail::lengths_fit(message); }, value);
     } else {
         template for (constexpr std::meta::info field : detail::fields<T>()) {
             using FieldLengthType = [:detail::length_type_of<field>():];
@@ -93,6 +96,15 @@ std::byte* write(const T& value, std::byte* output) {
     } else if constexpr (detail::is_std_pair_v<T>) {
         output = detail::write<ByteOrder>(value.first, output);
         output = detail::write<ByteOrder>(value.second, output);
+
+        return output;
+    } else if constexpr (detail::is_std_variant_v<T>) {
+        template for (constexpr std::size_t index : detail::variant_indexes<T>()) {
+            if (value.index() == index) {
+                output = detail::write<ByteOrder>(detail::id_of<T, index>(), output);
+                output = detail::write<ByteOrder>(std::get<index>(value), output);
+            }
+        }
 
         return output;
     } else {

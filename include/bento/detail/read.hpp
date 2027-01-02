@@ -16,6 +16,7 @@
 #include <string>
 #include <type_traits>
 #include <utility>
+#include <variant>
 
 namespace bento::detail {
 
@@ -190,6 +191,29 @@ std::expected<T, error> read(std::span<const std::byte>& input) {
         }
 
         return value;
+    } else if constexpr (detail::is_std_variant_v<T>) {
+        using IdType = decltype(detail::id_of<T, 0>());
+
+        std::expected<IdType, error> message_id = detail::read<ByteOrder, IdType>(input);
+        if (!message_id) {
+            return std::unexpected(message_id.error());
+        }
+
+        template for (constexpr std::size_t index : detail::variant_indexes<T>()) {
+            if (*message_id == detail::id_of<T, index>()) {
+                using MessageType = std::variant_alternative_t<index, T>;
+
+                std::expected<MessageType, error> message =
+                    detail::read<ByteOrder, MessageType>(input);
+                if (!message) {
+                    return std::unexpected(message.error());
+                }
+
+                return T{std::in_place_index<index>, std::move(*message)};
+            }
+        }
+
+        return std::unexpected(error::invalid_value);
     } else {
         constexpr std::endian struct_byte_order = detail::byte_order_of<T>(ByteOrder);
 

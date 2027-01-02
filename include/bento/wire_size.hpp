@@ -10,6 +10,7 @@
 #include <meta>
 #include <tuple>
 #include <type_traits>
+#include <variant>
 
 namespace bento {
 
@@ -68,6 +69,11 @@ std::size_t wire_size(const T& value) {
         return size;
     } else if constexpr (detail::is_std_pair_v<T>) {
         return bento::wire_size(value.first) + bento::wire_size(value.second);
+    } else if constexpr (detail::is_std_variant_v<T>) {
+        std::size_t message_size =
+            std::visit([](const auto& message) { return bento::wire_size(message); }, value);
+
+        return sizeof(detail::id_of<T, 0>()) + message_size;
     } else {
         std::size_t size = 0;
 

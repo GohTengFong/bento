@@ -14,6 +14,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace bento::detail {
@@ -60,6 +61,12 @@ inline constexpr bool is_set_v<std::unordered_set<Args...>> = true;
 template<typename T>
 inline constexpr bool has_length_v = detail::is_std_string_v<T> || detail::is_std_vector_v<T> ||
                                      detail::is_map_v<T> || detail::is_set_v<T>;
+
+template<typename T>
+inline constexpr bool is_std_variant_v = false;
+
+template<typename... Types>
+inline constexpr bool is_std_variant_v<std::variant<Types...>> = true;
 
 template<typename T>
 inline constexpr bool has_recipe_v = requires { sizeof(recipe<T>); };

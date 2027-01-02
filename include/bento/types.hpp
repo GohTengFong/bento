@@ -31,6 +31,10 @@ template<std::size_t Size>
 inline constexpr padding padding_after{Size};
 
 template<typename T>
+    requires std::is_integral_v<T> || std::is_enum_v<T>
+struct id { T value; };
+
+template<typename T>
 struct recipe;
 
 }
