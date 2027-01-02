@@ -47,6 +47,7 @@ bento adds the compiler flags it needs.
 - [Handle several message types](docs/messages.md): detect which message arrived and unpack it
 - [Use your own classes](docs/custom-classes.md): write a recipe for a class
 - [Errors](docs/errors.md): what each error means
+- [Performance](docs/performance.md): how bento copies data quickly
 
 ## Running the tests
 

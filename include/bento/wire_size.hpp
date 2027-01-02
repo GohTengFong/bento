@@ -8,6 +8,7 @@
 
 #include <cstddef>
 #include <meta>
+#include <ranges>
 #include <tuple>
 #include <type_traits>
 #include <variant>
@@ -60,13 +61,19 @@ std::size_t wire_size(const T& value) {
 
         return size;
     } else if constexpr (detail::has_length_v<T>) {
-        std::size_t size = sizeof(LengthType);
+        using ElementType = std::ranges::range_value_t<T>;
 
-        for (const auto& element : value) {
-            size += bento::wire_size(element);
+        if constexpr (detail::is_fixed_size<ElementType>()) {
+            return sizeof(LengthType) + value.size() * bento::wire_size<ElementType>();
+        } else {
+            std::size_t size = sizeof(LengthType);
+
+            for (const auto& element : value) {
+                size += bento::wire_size(element);
+            }
+
+            return size;
         }
-
-        return size;
     } else if constexpr (detail::is_std_pair_v<T>) {
         return bento::wire_size(value.first) + bento::wire_size(value.second);
     } else if constexpr (detail::is_std_variant_v<T>) {

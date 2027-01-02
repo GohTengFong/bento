@@ -12,7 +12,7 @@ target_compile_options(bento INTERFACE -std=c++26 -freflection)
 
 enable_testing()
 
-foreach(name numbers structs enums arrays strings vectors pairs maps sets variants lengths padding recipe buffers)
+foreach(name numbers structs enums arrays strings vectors pairs maps sets variants copying lengths padding recipe buffers)
     add_executable(${name}_test tests/${name}_test.cpp)
     target_link_libraries(${name}_test PRIVATE bento)
     target_compile_options(${name}_test PRIVATE -Wall -Wextra)

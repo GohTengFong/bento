@@ -12,6 +12,8 @@
 #include <cstddef>
 #include <cstring>
 #include <meta>
+#include <ranges>
+#include <span>
 #include <type_traits>
 #include <utility>
 #include <variant>
@@ -31,9 +33,11 @@ bool lengths_fit(const T& value) {
             return false;
         }
 
-        for (const auto& element : value) {
-            if (!detail::lengths_fit(element)) {
-                return false;
+        if constexpr (!detail::is_fixed_size<std::ranges::range_value_t<T>>()) {
+            for (const auto& element : value) {
+                if (!detail::lengths_fit(element)) {
+                    return false;
+                }
             }
         }
 
@@ -64,6 +68,25 @@ bool lengths_fit(const T& value) {
 }
 
 template<std::endian ByteOrder, typename LengthType = detail::default_length_type, typename T>
+std::byte* write(const T& value, std::byte* output);
+
+template<std::endian ByteOrder, typename Range>
+std::byte* write_elements(const Range& elements, std::byte* output) {
+    using ElementType = std::ranges::range_value_t<Range>;
+
+    if constexpr (std::ranges::contiguous_range<Range> &&
+                  detail::can_copy_bytes<ElementType, ByteOrder>()) {
+        return std::ranges::copy(std::as_bytes(std::span(elements)), output).out;
+    } else {
+        for (const auto& element : elements) {
+            output = detail::write<ByteOrder>(element, output);
+        }
+
+        return output;
+    }
+}
+
+template<std::endian ByteOrder, typename LengthType, typename T>
 std::byte* write(const T& value, std::byte* output) {
     if constexpr (detail::has_recipe_v<T>) {
         return detail::write<ByteOrder>(recipe<T>::to_data(value), output);
@@ -82,17 +105,9 @@ std::byte* write(const T& value, std::byte* output) {
     } else if constexpr (detail::has_length_v<T>) {
         output = detail::write<ByteOrder>(static_cast<LengthType>(value.size()), output);
 
-        for (const auto& element : value) {
-            output = detail::write<ByteOrder>(element, output);
-        }
-
-        return output;
+        return detail::write_elements<ByteOrder>(value, output);
     } else if constexpr (detail::is_std_array_v<T>) {
-        for (const auto& element : value) {
-            output = detail::write<ByteOrder>(element, output);
-        }
-
-        return output;
+        return detail::write_elements<ByteOrder>(value, output);
     } else if constexpr (detail::is_std_pair_v<T>) {
         output = detail::write<ByteOrder>(value.first, output);
         output = detail::write<ByteOrder>(value.second, output);
