@@ -35,10 +35,10 @@ Copy bento into your project, then add it to your `CMakeLists.txt`:
 
 ```cmake
 add_subdirectory(bento)
-target_link_libraries(your_app PRIVATE bento)
+target_link_libraries(your_app PRIVATE bento::bento)
 ```
 
-bento adds the compiler flags it needs.
+bento adds the compiler flags it needs. Tests default to on for standalone builds and off for subprojects. Set `BENTO_BUILD_TESTS` to override this.
 
 ## Documentation
 
