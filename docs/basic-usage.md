@@ -9,12 +9,14 @@ struct User {
     std::uint16_t age;
 };
 
-std::array<std::byte, 7> bytes = bento::pack(User{1000, true, 30});
+std::array<std::byte, 7> bytes = bento::pack_fixed(User{1000, true, 30});
 
 std::expected<User, bento::error> user = bento::unpack<User>(bytes);
 ```
 
-If the struct contains a string, vector, set, map or variant, its size is only known at runtime, and packing can fail. `pack` then returns a `std::expected` (see [errors](errors.md)):
+Use `pack_fixed` for a fixed wire size. It returns a `std::array` and rejects variable-size types at compile time.
+
+`pack` works for both fixed and variable sizes. It always returns a vector inside `std::expected` (see [errors](errors.md)).
 
 ```cpp
 struct Player {

@@ -53,7 +53,7 @@ struct Booking {
 };
 
 std::expected<DateRange, bento::error> range =
-    bento::unpack<DateRange>(bento::pack(DateRange(3, 9)));
+    bento::unpack<DateRange>(bento::pack_fixed(DateRange(3, 9)));
 ```
 
 - The plain struct is an ordinary bento struct, so it can use [annotations](annotations.md).

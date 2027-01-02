@@ -30,10 +30,13 @@ std::array<std::byte, sizeof...(Values)> make_bytes(Values... values) {
 template<typename T>
 std::vector<std::byte> pack_bytes(const T& value) {
     if constexpr (bento::detail::has_fixed_wire_size<T>()) {
-        return std::ranges::to<std::vector>(bento::pack(value));
-    } else {
-        return bento::pack(value).value_or(std::vector<std::byte>{});
+        auto fixed = bento::pack_fixed(value);
+        auto packed = bento::pack(value);
+        check(packed && std::ranges::equal(*packed, fixed), "pack matches pack_fixed");
+        return {fixed.begin(), fixed.end()};
     }
+
+    return bento::pack(value).value_or(std::vector<std::byte>{});
 }
 
 template<typename T>
