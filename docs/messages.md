@@ -187,6 +187,8 @@ std::variant<bool, std::string> setting = "dark";
 
 Add new types at the end of the list. Reordering them changes what existing bytes mean.
 
+Implicit IDs occupy one byte. For more than 256 alternatives, give each one a unique explicit ID using a sufficiently wide type.
+
 ## Where this is useful
 
 | Use | Messages |
