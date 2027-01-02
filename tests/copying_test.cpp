@@ -5,12 +5,14 @@
 
 #include <array>
 #include <bit>
+#include <compare>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <map>
 #include <set>
 #include <utility>
+#include <variant>
 #include <vector>
 
 struct Sample {
@@ -30,6 +32,40 @@ struct [[=bento::big_endian]] BigLists {
     bool operator==(const BigLists&) const = default;
 };
 
+struct Defaults {
+    std::vector<std::vector<std::uint8_t>> lists = {{1}, {2}};
+    std::map<std::uint8_t, std::uint8_t> map = {{1, 2}};
+    std::set<std::uint8_t> set = {1};
+    std::vector<std::uint8_t> numbers = {1, 2, 3};
+
+    bool operator==(const Defaults&) const = default;
+};
+
+class Ticket {
+public:
+    explicit Ticket(std::uint16_t number) : number_(number) {}
+
+    std::uint16_t number() const { return number_; }
+
+    auto operator<=>(const Ticket&) const = default;
+
+private:
+    std::uint16_t number_;
+};
+
+struct TicketData {
+    std::uint16_t number;
+};
+
+template<>
+struct bento::recipe<Ticket> {
+    static TicketData to_data(const Ticket& ticket) { return {ticket.number()}; }
+
+    static std::expected<Ticket, bento::error> from_data(const TicketData& data) {
+        return Ticket(data.number);
+    }
+};
+
 static_assert(bento::detail::can_copy_bytes<std::uint32_t, std::endian::native>());
 static_assert(bento::detail::can_copy_bytes<char, std::endian::big>());
 static_assert(bento::detail::can_copy_bytes<std::byte, std::endian::big>());
@@ -42,6 +78,8 @@ static_assert(bento::detail::can_read_fixed<Sample>());
 static_assert(bento::detail::can_read_fixed<std::pair<std::uint8_t, bool>>());
 static_assert(!bento::detail::can_read_fixed<std::pair<const std::uint8_t, bool>>());
 static_assert(!bento::detail::can_read_fixed<BigLists>());
+static_assert(bento::detail::can_read_in_place<BigLists>());
+static_assert(!bento::detail::can_read_in_place<Ticket>());
 
 void test_lists() {
     check_layout(std::vector<std::uint16_t>{1, 2}, make_bytes(2, 0, 0, 0, 1, 0, 2, 0), "numbers");
@@ -72,6 +110,34 @@ void test_pairs() {
                                    "invalid bool in a pair");
 }
 
+void test_no_default_constructor() {
+    Ticket first(1);
+    Ticket second(2);
+
+    check_layout(std::vector<Ticket>{first, second}, make_bytes(2, 0, 0, 0, 1, 0, 2, 0),
+                 "vector of Tickets");
+    check_layout(std::pair<Ticket, std::uint8_t>{first, 3}, make_bytes(1, 0, 3), "pair");
+    check_layout(std::map<Ticket, Ticket>{{first, second}}, make_bytes(1, 0, 0, 0, 1, 0, 2, 0),
+                 "map");
+    check_layout(std::set<Ticket>{first}, make_bytes(1, 0, 0, 0, 1, 0), "set");
+    check_layout(std::variant<std::uint8_t, Ticket>{first}, make_bytes(1, 1, 0), "variant");
+}
+
+void test_replaces_old_elements() {
+    std::vector<std::uint8_t> numbers{7, 8, 9};
+    check(bento::unpack_to(make_bytes(1, 0, 0, 0, 5), numbers) == 5, "vector: size");
+    check(numbers == std::vector<std::uint8_t>{5}, "vector: old elements are gone");
+
+    std::map<std::uint8_t, std::uint8_t> map{{7, 8}};
+    check(bento::unpack_to(make_bytes(1, 0, 0, 0, 5, 6), map) == 6, "map: size");
+    check(map == std::map<std::uint8_t, std::uint8_t>{{5, 6}}, "map: old elements are gone");
+}
+
+void test_replaces_default_elements() {
+    check_layout(Defaults{{}, {}, {}, {}},
+                 make_bytes(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0), "Defaults");
+}
+
 void test_errors() {
     check_error<std::vector<std::uint16_t>>(make_bytes(2, 0, 0, 0, 1, 0, 2),
                                             bento::error::input_too_small, "half a number");
@@ -94,6 +160,9 @@ void test_errors() {
 int main() {
     test_lists();
     test_pairs();
+    test_no_default_constructor();
+    test_replaces_old_elements();
+    test_replaces_default_elements();
     test_errors();
 
     return report();

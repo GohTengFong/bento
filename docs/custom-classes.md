@@ -57,4 +57,4 @@ std::expected<DateRange, bento::error> range =
 ```
 
 - The plain struct is an ordinary bento struct, so it can use [annotations](annotations.md).
-- To use the class as a field or in an array, give it a default constructor.
+- To use the class as a field, in an array or as the first type in a `std::variant`, give it a default constructor.

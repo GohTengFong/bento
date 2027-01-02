@@ -129,3 +129,196 @@ void read_fixed(const std::byte* input, T& value) {
 ### One result is different
 
 If the input for a fixed-size type is too short and also holds an invalid value, the error is now always `input_too_small`. Before, it was whichever came first.
+
+## Step 3: read into the final value
+
+### Problem
+
+- Values were built in a temporary and then moved into place. A message in a list was moved into a variant, and then into the list.
+- Vectors grew while reading, although the length was already known, so their elements kept moving to new memory.
+
+### Before and after
+
+| Unpack | Before | After | By hand |
+|---|---|---|---|
+| Struct with 3 fields | 7.1 | 1.0 | 0.5 |
+| Vector of 10,000 `std::uint32_t` | 5,018 | 1,247 | 1,148 |
+| Vector of structs | 5,504 | 850 | 752 |
+| Vector of strings | 13,555 | 5,128 | 5,844 |
+| Vector of variants | 11,602 | 2,704 | 5,529 |
+| `std::set` | 41,643 | 20,925 | 18,283 |
+
+### Functions
+
+All five are new, in `detail/read.hpp`.
+
+**`read_to`** reads into a value that already exists. It has one branch for each kind of type, and is the main function of this step. This is the part for structs:
+
+```cpp
+template<std::endian ByteOrder, typename LengthType, typename T>
+std::expected<void, error> read_to(std::span<const std::byte>& input, T& value) {
+    ...
+
+    template for (constexpr std::meta::info field : detail::fields<T>()) {
+        using FieldLengthType = [:detail::length_type_of<field>():];
+
+        std::expected<void, error> result =
+            detail::read_to<struct_byte_order, FieldLengthType>(input, value.[:field:]);
+        if (!result) {
+            return result;
+        }
+
+        ...
+    }
+
+    return {};
+}
+```
+
+**`read_elements`** reads the elements of a string, vector, set or map. It picks the fastest way that works: one copy, one size check, or one element at a time.
+
+```cpp
+template<std::endian ByteOrder, typename Range>
+std::expected<void, error> read_elements(std::span<const std::byte>& input, Range& elements,
+                                         std::size_t length) {
+    using ElementType = typename Range::value_type;
+
+    if constexpr (detail::is_std_string_v<Range>) {
+        elements.assign(reinterpret_cast<const char*>(input.data()), length);
+        input = input.subspan(length);
+    } else if constexpr (std::ranges::contiguous_range<Range> &&
+                         detail::can_read_fixed<ElementType>()) {
+        constexpr std::size_t element_size = bento::wire_size<ElementType>();
+        std::size_t size = length * element_size;
+
+        if (input.size() < size) {
+            return std::unexpected(error::input_too_small);
+        }
+
+        elements.resize(length);
+
+        if constexpr (detail::can_copy_bytes<ElementType, ByteOrder>()) {
+            std::ranges::copy(input.first(size),
+                              std::as_writable_bytes(std::span(elements)).data());
+            input = input.subspan(size);
+        } else {
+            for (ElementType& element : elements) {
+                if (!detail::has_valid_bytes<ByteOrder, ElementType>(input.data())) {
+                    return std::unexpected(error::invalid_value);
+                }
+
+                detail::read_fixed<ByteOrder>(input.data(), element);
+                input = input.subspan(element_size);
+            }
+        }
+    } else {
+        elements.clear();
+        detail::reserve_elements(elements, length, input.size());
+
+        for (std::size_t i = 0; i < length; ++i) {
+            std::expected<void, error> result = detail::append_element<ByteOrder>(input, elements);
+            if (!result) {
+                return result;
+            }
+        }
+    }
+
+    return {};
+}
+```
+
+**`append_element`** reads one element and adds it to the end of a list. Adding at the end is also the fastest place for sets and maps when the data is sorted.
+
+```cpp
+template<std::endian ByteOrder, typename Range>
+std::expected<void, error> append_element(std::span<const std::byte>& input, Range& elements) {
+    using ElementType = typename Range::value_type;
+
+    if constexpr (detail::is_map_v<Range>) {
+        using KeyType = typename Range::key_type;
+        using MappedType = typename Range::mapped_type;
+
+        std::expected<KeyType, error> key = detail::read<ByteOrder, KeyType>(input);
+        if (!key) {
+            return std::unexpected(key.error());
+        }
+
+        std::expected<MappedType, error> mapped_value = detail::read<ByteOrder, MappedType>(input);
+        if (!mapped_value) {
+            return std::unexpected(mapped_value.error());
+        }
+
+        elements.insert_or_assign(elements.end(), std::move(*key), std::move(*mapped_value));
+
+        return {};
+    } else if constexpr (std::ranges::contiguous_range<Range> &&
+                         detail::can_read_in_place<ElementType>()) {
+        return detail::read_to<ByteOrder>(input, elements.emplace_back());
+    } else {
+        std::expected<ElementType, error> element = detail::read<ByteOrder, ElementType>(input);
+        if (!element) {
+            return std::unexpected(element.error());
+        }
+
+        elements.insert(elements.end(), std::move(*element));
+
+        return {};
+    }
+}
+```
+
+**`reserve_elements`** makes room for a list before it is read. It never reserves more than the input could fill, so a fake length cannot use up your memory.
+
+```cpp
+template<typename Range>
+void reserve_elements(Range& elements, std::size_t length, std::size_t input_size) {
+    if constexpr (requires { elements.reserve(length); }) {
+        std::size_t max_length = input_size / sizeof(typename Range::value_type);
+
+        elements.reserve(std::min(length, max_length));
+    }
+}
+```
+
+**`can_read_in_place`** is true if a value can be created empty and filled in afterwards. A class without a default constructor cannot, so it is read on its own and then moved into the list.
+
+```cpp
+template<typename T>
+consteval bool can_read_in_place() {
+    return std::is_default_constructible_v<T> && std::is_move_assignable_v<T>;
+}
+```
+
+| Changed function | Change |
+|---|---|
+| `read` | Creates an empty value and calls `read_to` |
+| `unpack_to` | Reads fixed-size types straight into your object |
+
+### How they fit together
+
+```
+unpack -> read -> read_to -> fixed size:  has_valid_bytes, then read_fixed
+                          -> list:        read_elements, then append_element
+                          -> struct:      read_to for each field
+```
+
+## All steps together
+
+| | Pack before | Pack after | By hand | Unpack before | Unpack after | By hand |
+|---|---|---|---|---|---|---|
+| Struct with 3 fields | 0.8 | 0.8 | 0.5 | 11.4 | 1.0 | 0.5 |
+| Struct with 10 fields | 1.5 | 1.8 | 1.2 | 9.9 | 2.7 | 1.6 |
+| Struct with a string and a vector | 11.0 | 4.8 | 2.4 | 83.3 | 34.5 | 25.2 |
+| String, 1,000 characters | 174 | 7.6 | 6.5 | 16.5 | 18.0 | 20.2 |
+| Vector of 10,000 `std::uint32_t` | 1,840 | 891 | 821 | 5,248 | 1,247 | 1,148 |
+| Vector of structs | 473 | 408 | 405 | 12,685 | 850 | 752 |
+| Vector of pairs | 302 | 293 | 291 | 6,861 | 428 | 495 |
+| Vector of strings | 1,915 | 1,844 | 1,110 | 14,993 | 5,128 | 5,844 |
+| Vector of variants | 1,272 | 1,308 | 535 | 12,111 | 2,704 | 5,529 |
+| `std::map` | 7,523 | 4,292 | 4,270 | 26,472 | 22,670 | 19,002 |
+| `std::set` | 7,490 | 3,531 | 3,531 | 40,070 | 20,925 | 18,283 |
+| One variant | 1.8 | 1.7 | 0.5 | 15.8 | 8.5 | 0.8 |
+
+Packing variants and unpacking a single variant are still well behind code written by hand.
+
+The packed bytes did not change in any step.

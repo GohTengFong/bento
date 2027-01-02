@@ -63,12 +63,20 @@ template<typename T>
                                                           T& value) {
     std::size_t input_size = input.size();
 
-    std::expected<T, error> unpacked = detail::read<detail::default_byte_order, T>(input);
-    if (!unpacked) {
-        return std::unexpected(unpacked.error());
-    }
+    if constexpr (detail::can_read_fixed<T>()) {
+        std::expected<void, error> result =
+            detail::read_to<detail::default_byte_order>(input, value);
+        if (!result) {
+            return std::unexpected(result.error());
+        }
+    } else {
+        std::expected<T, error> unpacked = detail::read<detail::default_byte_order, T>(input);
+        if (!unpacked) {
+            return std::unexpected(unpacked.error());
+        }
 
-    value = std::move(*unpacked);
+        value = std::move(*unpacked);
+    }
 
     return input_size - input.size();
 }
