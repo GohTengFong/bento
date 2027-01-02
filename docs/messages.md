@@ -44,7 +44,14 @@ Pack a `Message`, not a `Move`. `bento::pack(Move{3, 4})` writes the fields with
 ## Unpack
 
 ```cpp
-std::expected<Message, bento::error> message = bento::unpack<Message>(bytes);
+if (!bytes) {
+    return;
+}
+
+auto message = bento::unpack<Message>(*bytes);
+if (!message) {
+    return;
+}
 ```
 
 An ID that is not in the list gives `bento::error::invalid_value`.

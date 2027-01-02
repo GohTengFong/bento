@@ -65,8 +65,8 @@ void test_numbers() {
         std::numeric_limits<std::uint64_t>::max(),
         std::numeric_limits<std::int64_t>::max(),
     };
-    check(bento::unpack<Numbers>(bento::pack(lowest)) == lowest, "lowest values: round trip");
-    check(bento::unpack<Numbers>(bento::pack(highest)) == highest, "highest values: round trip");
+    check(bento::unpack<Numbers>(bento::pack_fixed(lowest)) == lowest, "lowest values: round trip");
+    check(bento::unpack<Numbers>(bento::pack_fixed(highest)) == highest, "highest values: round trip");
 }
 
 void test_floating_point() {

@@ -82,7 +82,7 @@ void test_padding_is_not_checked() {
 }
 
 void test_input_too_small() {
-    std::array<std::byte, 8> header = bento::pack(Header{1, 5});
+    std::array<std::byte, 8> header = bento::pack_fixed(Header{1, 5});
     for (std::size_t size = 0; size < header.size(); ++size) {
         check_error<Header>(std::span(header).first(size), bento::error::input_too_small,
                             std::format("Header: {} bytes is too small", size));

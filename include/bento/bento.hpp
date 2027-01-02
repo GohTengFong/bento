@@ -17,22 +17,23 @@
 namespace bento {
 
 template<typename T>
-[[nodiscard]] auto pack(const T& value) {
-    if constexpr (detail::has_fixed_wire_size<T>()) {
-        std::array<std::byte, bento::wire_size<T>()> output;
-        detail::write_to<detail::default_byte_order>(value, output.data());
-        return output;
-    } else {
-        using Result = std::expected<std::vector<std::byte>, error>;
-
-        if (!detail::has_valid_lengths(value)) {
-            return Result(std::unexpected(error::length_too_large));
-        }
-
-        std::vector<std::byte> output(bento::wire_size(value));
-        detail::write_to<detail::default_byte_order>(value, output.data());
-        return Result(std::move(output));
+[[nodiscard]] std::expected<std::vector<std::byte>, error> pack(const T& value) {
+    if (!detail::has_valid_lengths(value)) {
+        return std::unexpected(error::length_too_large);
     }
+
+    std::vector<std::byte> output(bento::wire_size(value));
+    detail::write_to<detail::default_byte_order>(value, output.data());
+
+    return output;
+}
+
+template<typename T>
+[[nodiscard]] auto pack_fixed(const T& value) {
+    std::array<std::byte, bento::wire_size<T>()> output;
+    detail::write_to<detail::default_byte_order>(value, output.data());
+
+    return output;
 }
 
 template<typename T>

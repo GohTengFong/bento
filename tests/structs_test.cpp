@@ -36,7 +36,10 @@ static_assert(sizeof(User) == 8);
 static_assert(bento::wire_size<User>() == 7);
 static_assert(bento::wire_size<Person>() == 7);
 static_assert(bento::wire_size<Packet>() == 8);
-static_assert(std::is_same_v<decltype(bento::pack(User{})), std::array<std::byte, 7>>);
+static_assert(std::is_same_v<decltype(bento::pack_fixed(User{})), std::array<std::byte, 7>>);
+
+static_assert(std::is_same_v<decltype(bento::pack(User{})),
+                             std::expected<std::vector<std::byte>, bento::error>>);
 
 void test_structs() {
     check_layout(User{1000, true, 30}, make_bytes(0xE8, 0x03, 0, 0, 1, 30, 0), "User");
@@ -50,7 +53,7 @@ void test_byte_order() {
 }
 
 void test_input_size() {
-    std::array<std::byte, 8> bytes = bento::pack(Packet{1, {2, 3}, {4}});
+    std::array<std::byte, 8> bytes = bento::pack_fixed(Packet{1, {2, 3}, {4}});
 
     for (std::size_t size = 0; size < bytes.size(); ++size) {
         check_error<Packet>(std::span(bytes).first(size), bento::error::input_too_small,
